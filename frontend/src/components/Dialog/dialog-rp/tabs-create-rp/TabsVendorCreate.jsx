@@ -27,6 +27,7 @@ function TabsVendorCreate({
   forDepartmentOptions,
   forClassOptions,
   isProcessReadOnly = false,
+  isForDepartmentLocked = false,
   updateValue,
 }) {
   const showForDepartment = Array.isArray(forDepartmentOptions) && Array.isArray(forClassOptions)
@@ -139,6 +140,8 @@ function TabsVendorCreate({
             getOptionLabel={(option) => option?.label ?? ''}
             isOptionEqualToValue={(option, value) => String(option.value) === String(value?.value)}
             disabled={isFormDisabled}
+            readOnly={isForDepartmentLocked}
+            forcePopupIcon={isForDepartmentLocked ? false : 'auto'}
             loading={isOptionsLoading}
             noOptionsText="Divisi tidak ditemukan."
             onChange={(_, option) => updateValue('for_department_id', option?.value ?? '')}
@@ -150,7 +153,10 @@ function TabsVendorCreate({
                 placeholder={isOptionsLoading ? 'Memuat divisi...' : 'Pilih divisi'}
                 error={Boolean(fieldErrors.for_department_id)}
                 helperText={
-                  fieldErrors.for_department_id || 'Manager divisi ini yang akan menyetujui RP.'
+                  fieldErrors.for_department_id ||
+                  (isForDepartmentLocked
+                    ? 'Terkunci ke divisi Anda. Hanya divisi dengan akses cross budget yang dapat menggantinya.'
+                    : 'Manager divisi ini yang akan menyetujui RP.')
                 }
               />
             )}
@@ -166,6 +172,8 @@ function TabsVendorCreate({
             getOptionLabel={(option) => option?.label ?? ''}
             isOptionEqualToValue={(option, value) => String(option.value) === String(value?.value)}
             disabled={isFormDisabled}
+            readOnly={isForDepartmentLocked}
+            forcePopupIcon={isForDepartmentLocked ? false : 'auto'}
             loading={isOptionsLoading}
             noOptionsText="Kelas tidak ditemukan."
             onChange={(_, option) => updateValue('for_class_department_id', option?.value ?? '')}

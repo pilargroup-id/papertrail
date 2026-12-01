@@ -11,6 +11,9 @@ const db = mysql.createPool({
   connectionLimit: 10,
   queueLimit: 0,
   timezone: '+07:00',
+  // Kolom DATE dikembalikan apa adanya (YYYY-MM-DD). Tanpa ini mysql2 mengubahnya menjadi
+  // Date tengah malam WIB, yang saat diserialisasi ke JSON (UTC) mundur 1 hari.
+  dateStrings: ['DATE'],
 });
 
 async function testConnection(pool, label, dbName, host) {

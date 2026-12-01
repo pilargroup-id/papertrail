@@ -12,7 +12,7 @@ function normalizeOption(option) {
   }
 
   return option
-}
+} 
 
 function getOptionRenderKey(option, index) {
   return `${String(option?.value ?? option?.label ?? 'option')}-${index}`

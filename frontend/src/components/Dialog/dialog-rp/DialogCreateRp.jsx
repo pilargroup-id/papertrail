@@ -70,13 +70,34 @@ function normalizeDraftFormValues(values) {
   }
 }
 
-function withRequesterDepartment(values, requesterInfo) {
-  const forDepartmentId = values.for_department_id || requesterInfo.department_id || ''
+// "Untuk Divisi" hanya boleh diganti jika divisi pembuat memiliki aturan CROSS_BUDGET.
+function canChangeForDepartment(requesterInfo) {
+  return hasCrossBudgetAccess(requesterInfo?.department_id, requesterInfo?.cross_budget_rules)
+}
 
-  return {
+function withRequesterDepartment(values, requesterInfo) {
+  const baseValues = {
     ...values,
     department_id: values.department_id || requesterInfo.department_id || '',
     class_department_id: values.class_department_id || requesterInfo.class_department_id || '',
+  }
+
+  // Divisi non-CROSS_BUDGET: "Untuk Divisi" + Class dikunci ke divisi pembuat
+  // (termasuk dari draf/duplikat), sehingga class selalu sesuai department-nya.
+  if (!canChangeForDepartment(requesterInfo)) {
+    const requesterDepartmentId = requesterInfo.department_id || ''
+
+    return {
+      ...baseValues,
+      for_department_id: requesterDepartmentId,
+      for_class_department_id: requesterInfo.class_department_id || requesterDepartmentId,
+    }
+  }
+
+  const forDepartmentId = values.for_department_id || requesterInfo.department_id || ''
+
+  return {
+    ...baseValues,
     // Default "Untuk Divisi" = divisi pembuat; user dapat menggantinya.
     for_department_id: forDepartmentId,
     for_class_department_id:
@@ -508,6 +529,7 @@ function DialogCreateRp({
   const [restoredDraft, setRestoredDraft] = useState(null)
   const baselineFormValuesRef = useRef(null)
   const draftUserIdRef = useRef('')
+  const isForDepartmentEditable = canChangeForDepartment(requesterInfo)
 
   const resetDialogState = useCallback(() => {
     setFormValues(createInitialFormValues())
@@ -585,6 +607,10 @@ function DialogCreateRp({
   const updateValue = (fieldName, value) => {
     const isBudgetScopeField =
       fieldName === 'for_department_id' || fieldName === 'for_class_department_id'
+
+    if (isBudgetScopeField && !isForDepartmentEditable) {
+      return
+    }
 
     setFormValues((currentValues) => {
       const nextValues = {
@@ -1104,6 +1130,7 @@ function DialogCreateRp({
               destinationDepartmentOptions={destinationDepartmentOptions}
               forDepartmentOptions={forDepartmentOptions}
               forClassOptions={forClassOptions}
+              isForDepartmentLocked={!isForDepartmentEditable}
               updateValue={updateValue}
             />
 

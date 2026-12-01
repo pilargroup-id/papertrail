@@ -6,7 +6,14 @@ import TextField from '../../forms/TextField.jsx'
 import DropdownSearch from '../../forms/dropdown/DropdownSearch.jsx'
 import { Calendar01, FileText01, TrendingUp } from '../../layoute/TemplateIcons.jsx'
 
-const today = new Date().toISOString().slice(0, 10)
+const toLocalDateValue = (date = new Date()) =>
+  [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-')
+
+const today = toLocalDateValue()
 
 const initialFormValues = {
   currency_code: '',
@@ -89,7 +96,7 @@ function DialogCreateCurrencies({
     if (!isOpen) {
       setFormValues({
         ...initialFormValues,
-        rate_date: new Date().toISOString().slice(0, 10),
+        rate_date: toLocalDateValue(),
       })
       setFieldErrors({})
       setSubmitError('')

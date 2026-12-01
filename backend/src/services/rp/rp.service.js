@@ -649,8 +649,36 @@ function validateItems(bodyItems = []) {
   });
 }
 
+// Tanggal RP harus berupa tanggal kalender valid berformat YYYY-MM-DD (tanpa jam/zona waktu),
+// agar yang tersimpan di kolom DATE sama persis dengan yang dipilih user.
+function assertDateOnly(value, message) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? '').trim());
+
+  if (!match) {
+    throw new Error(message);
+  }
+
+  const [, year, month, day] = match.map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    throw new Error(message);
+  }
+}
+
+function parseDateOnly(value) {
+  const [year, month, day] = String(value).trim().split('-').map(Number);
+
+  return new Date(year, month - 1, day);
+}
+
 function validateCreatePayload(body = {}) {
   assertRequired(body.date_required, 'Date required is required');
+  assertDateOnly(body.date_required, 'Tanggal RP tidak valid. Gunakan format YYYY-MM-DD.');
   assertRequired(body.destination_department_id, 'Destination department is required');
   assertRequired(body.payment_category_id, 'Payment category is required');
 
@@ -1510,7 +1538,7 @@ async function createRp(body = {}, user = {}, req = null) {
       module: 'RP',
       departmentId: documentNumberDepartment.departmentId,
       departmentCode: documentNumberDepartment.departmentCode,
-      date: body.date_required ? new Date(body.date_required) : new Date(),
+      date: body.date_required ? parseDateOnly(body.date_required) : new Date(),
     });
 
     const rpId = randomUUID();
@@ -1542,7 +1570,7 @@ async function createRp(body = {}, user = {}, req = null) {
       ...vendorSnapshot,
       ...paymentCategorySnapshot,
 
-      date_required: body.date_required,
+      date_required: String(body.date_required).trim(),
       description: normalizeString(body.description),
       pic_name: normalizeString(body.pic_name),
       total_amount: totalAmount,
@@ -1713,7 +1741,7 @@ async function updateRp(id, body = {}, user = {}, req = null) {
       ...destinationSnapshot,
       ...vendorSnapshot,
       ...paymentCategorySnapshot,
-      date_required: body.date_required,
+      date_required: String(body.date_required).trim(),
       description: normalizeString(body.description),
       pic_name: normalizeString(body.pic_name),
       total_amount: totalAmount,
@@ -2308,13 +2336,19 @@ async function createFrpFromRp(id, body = {}, user = {}, req = null) {
 
     const frpItems = await buildFrpItemsFromRp(conn, rp, rpItems, body.items || []);
     const documentNumberDepartment = getFrpDocumentNumberDepartmentFromRpItems(rpItems);
-    const frpDate = body.frp_date || new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const todayDate = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-');
+    const frpDate = body.frp_date || todayDate;
 
     const frpNumber = await generateDocumentNumber(conn, {
       module: 'FRP',
       departmentId: documentNumberDepartment.departmentId,
       departmentCode: documentNumberDepartment.departmentCode,
-      date: new Date(frpDate),
+      date: parseDateOnly(frpDate),
     });
 
     const frpId = randomUUID();

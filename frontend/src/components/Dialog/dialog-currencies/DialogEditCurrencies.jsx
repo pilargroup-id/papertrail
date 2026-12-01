@@ -5,7 +5,14 @@ import api from '../../../services/api.js'
 import TextField from '../../forms/TextField.jsx'
 import { Calendar01, Code, FileText01, TrendingUp } from '../../layoute/TemplateIcons.jsx'
 
-const getToday = () => new Date().toISOString().slice(0, 10)
+const toLocalDateValue = (date = new Date()) =>
+  [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-')
+
+const getToday = () => toLocalDateValue()
 
 const initialFormValues = {
   currency_code: '',

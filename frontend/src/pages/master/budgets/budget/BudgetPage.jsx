@@ -36,6 +36,74 @@ function getRowsFromResponse(response) {
   return []
 }
 
+const CROSS_BUDGET_ACCESS_TYPE = 'CROSS_BUDGET'
+
+function getAuthUser(response) {
+  return response?.data?.data ?? response?.data ?? response ?? {}
+}
+
+function getPrimaryItem(items) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return null
+  }
+
+  return items.find((item) => Number(item?.is_primary) === 1) || items[0]
+}
+
+// Divisi aktif pengguna (mengikuti konteks organisasi yang dipilih, sama seperti FRP).
+function getUserDivisionId(user = {}) {
+  const primaryDepartment = getPrimaryItem(user.departments)
+
+  return (
+    user.context_department_id ??
+    user.department_id ??
+    primaryDepartment?.department_id ??
+    primaryDepartment?.id ??
+    null
+  )
+}
+
+const IT_DEPARTMENT_ID = 8
+const IT_MANAGER_JOB_LEVEL_VALUE = 4
+const FULL_ACCESS_JOB_LEVEL_VALUE = 6
+
+// Kolom action (Edit/Transfer/Adjust/History) dan switch status hanya untuk
+// Manager IT (department_id 8 + job_level_value 4) atau Direksi (job_level_value 6).
+function canManageBudgetActions(user = {}) {
+  const jobLevelValue = Number(user?.job_level_value ?? user?.jobLevelValue)
+
+  if (jobLevelValue === FULL_ACCESS_JOB_LEVEL_VALUE) {
+    return true
+  }
+
+  if (jobLevelValue !== IT_MANAGER_JOB_LEVEL_VALUE) {
+    return false
+  }
+
+  const departmentIds = [
+    user?.department_id,
+    user?.context_department_id,
+    getUserDivisionId(user),
+  ]
+
+  return departmentIds.some((id) => Number(id) === IT_DEPARTMENT_ID)
+}
+
+// Departemen dengan aturan CROSS_BUDGET aktif (modul apa pun) boleh melihat semua budget.
+function hasAnyCrossBudgetRule(divisionId, rules = []) {
+  if (divisionId === null || divisionId === undefined || divisionId === '') {
+    return false
+  }
+
+  return rules.some(
+    (rule) =>
+      Number(rule?.is_active ?? 1) !== 0 &&
+      String(rule?.access_type ?? CROSS_BUDGET_ACCESS_TYPE).trim().toUpperCase() ===
+        CROSS_BUDGET_ACCESS_TYPE &&
+      String(rule?.department_id) === String(divisionId),
+  )
+}
+
 function getVendorFromResponse(response) {
   const candidates = [
     response?.data?.data,
@@ -104,8 +172,67 @@ function BudgetsPage(props) {
   const [exportError, setExportError] = useState('')
   const [historyBudget, setHistoryBudget] = useState(null)
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
+  // null = masih memuat; { all: true } = cross budget; { departmentId } = hanya divisi sendiri.
+  const [budgetScope, setBudgetScope] = useState(null)
+  const [canManageBudget, setCanManageBudget] = useState(false)
+  const scopeErrorMessage = !budgetScope
+    ? ''
+    : budgetScope.error ||
+      (!budgetScope.all && !budgetScope.departmentId
+        ? 'Divisi Anda tidak ditemukan, data budget tidak dapat ditampilkan.'
+        : '')
 
   useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadBudgetScope() {
+      try {
+        const [authResponse, rulesResponse] = await Promise.all([
+          api.auth.me({ signal: controller.signal }),
+          api.budgetAccessRules.list(
+            {
+              page: 1,
+              limit: 200,
+              access_type: CROSS_BUDGET_ACCESS_TYPE,
+              is_active: 1,
+            },
+            { signal: controller.signal },
+          ),
+        ])
+
+        if (controller.signal.aborted) {
+          return
+        }
+
+        const authUser = getAuthUser(authResponse)
+        const divisionId = getUserDivisionId(authUser)
+
+        setCanManageBudget(canManageBudgetActions(authUser))
+        setBudgetScope(
+          hasAnyCrossBudgetRule(divisionId, getRowsFromResponse(rulesResponse))
+            ? { all: true }
+            : { departmentId: divisionId },
+        )
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        setBudgetScope({ error: error.message || 'Gagal memuat hak akses budget.' })
+      }
+    }
+
+    loadBudgetScope()
+
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    // Jangan memuat budget sebelum cakupan divisi diketahui (atau bila gagal diketahui).
+    if (!budgetScope || scopeErrorMessage) {
+      return undefined
+    }
+
     const controller = new AbortController()
 
     async function loadVendors() {
@@ -118,6 +245,7 @@ function BudgetsPage(props) {
             page: 1,
             limit: 100,
             q: searchQuery,
+            department_id: budgetScope.all ? undefined : budgetScope.departmentId,
           },
           {
             signal: controller.signal,
@@ -144,7 +272,7 @@ function BudgetsPage(props) {
     loadVendors()
 
     return () => controller.abort()
-  }, [searchQuery, reloadToken])
+  }, [searchQuery, reloadToken, budgetScope, scopeErrorMessage])
 
   const handleVendorCreated = () => {
     setReloadToken((currentValue) => currentValue + 1)
@@ -247,9 +375,11 @@ function BudgetsPage(props) {
     }
   }
 
-  const emptyMessage = isLoading
+  const emptyMessage = scopeErrorMessage
+    ? scopeErrorMessage
+    : isLoading || !budgetScope
     ? 'Memuat data Budget Type...'
-    : errorMessage || (searchQuery ? 'Data tidak ditemukan. Coba pakai kata kunci lain.' : 'Belum ada data.')
+    : errorMessage ||(searchQuery ? 'Data tidak ditemukan. Coba pakai kata kunci lain.' : 'Belum ada data.')
 
   return (
     <section
@@ -299,22 +429,30 @@ function BudgetsPage(props) {
       )}
 
       <DataTableBudget
-        rows={budgets}
+        rows={scopeErrorMessage ? [] : budgets}
         tableLabel={`${pageTitle} table`}
         emptyMessage={emptyMessage}
         SwitchComponent={Switch}
-        onEdit={openEditDialog}
-        onTransfer={(budget) => {
-          setSuccessMessage('')
-          setTransferSource(budget)
-        }}
-        onAdjust={(budget) => {
-          setSuccessMessage('')
-          setAdjustTarget(budget)
-        }}
-        onHistory={openBudgetHistory}
+        onEdit={canManageBudget ? openEditDialog : undefined}
+        onTransfer={
+          canManageBudget
+            ? (budget) => {
+                setSuccessMessage('')
+                setTransferSource(budget)
+              }
+            : undefined
+        }
+        onAdjust={
+          canManageBudget
+            ? (budget) => {
+                setSuccessMessage('')
+                setAdjustTarget(budget)
+              }
+            : undefined
+        }
+        onHistory={canManageBudget ? openBudgetHistory : undefined}
         isStatusUpdating={(vendor) => updatingStatusIds.has(String(vendor?.id))}
-        onStatusChange={handleVendorStatusChange}
+        onStatusChange={canManageBudget ? handleVendorStatusChange : undefined}
       />
 
       <DialogEditBudgets
