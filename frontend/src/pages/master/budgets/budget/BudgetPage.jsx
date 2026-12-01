@@ -13,6 +13,7 @@ import SearchFrp from '../../../../mobile/search-mobile/SearchFrp.jsx';
 import Switch from '../../../../components/forms/Switch.jsx';
 import ButtonCreateBudgets from '../../../../components/button/button-budgets/ButtonCreateBudgets.jsx';
 import ButtonImportBudgets from '../../../../components/button/button-budgets/ButtonImportBudgets.jsx';
+import ButtonExportBudgets from '../../../../components/button/button-budgets/ButtonExportBudgets.jsx';
 // import ButtonCreateBudgetType from '../../../../components/butt/dialog-budget-type/DialogEditBudgetType.jsx';
 
 function getRowsFromResponse(response) {
@@ -100,6 +101,7 @@ function BudgetsPage(props) {
   const [transferSource, setTransferSource] = useState(null)
   const [adjustTarget, setAdjustTarget] = useState(null)
   const [successMessage, setSuccessMessage] = useState('')
+  const [exportError, setExportError] = useState('')
   const [historyBudget, setHistoryBudget] = useState(null)
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
 
@@ -266,6 +268,14 @@ function BudgetsPage(props) {
             onClick={() => setSuccessMessage('')}
             onImported={handleImportCompleted}
           />
+          <ButtonExportBudgets
+            onClick={() => {
+              setSuccessMessage('')
+              setExportError('')
+            }}
+            onExported={() => setSuccessMessage('Data budget berhasil diunduh.')}
+            onError={(error) => setExportError(error.message || 'Gagal mengunduh data budget.')}
+          />
           <ButtonCreateBudgets
             dialogProps={{
               onCreated: handleVendorCreated,
@@ -279,6 +289,12 @@ function BudgetsPage(props) {
       {successMessage && (
         <Alert severity="success" role="status" onClose={() => setSuccessMessage('')}>
           {successMessage}
+        </Alert>
+      )}
+
+      {exportError && (
+        <Alert severity="error" role="alert" onClose={() => setExportError('')}>
+          {exportError}
         </Alert>
       )}
 

@@ -66,9 +66,15 @@ const createAttachmentFileDraft = (file) => ({
 
 const initialRequesterInfo = {
   company: '',
+  company_id: '',
   division: '',
   request_by: '',
+  department_id: '',
+  class_department_id: '',
 }
+
+const FRP_BUDGET_ACCESS_MODULE = 'FRP'
+const CROSS_BUDGET_ACCESS_TYPE = 'CROSS_BUDGET'
 
 const frpTabs = [
   {
@@ -185,19 +191,144 @@ function mapNameOptions(rows, fallbackName) {
 function mapBudgetOptions(budgets) {
   return budgets.map((budget) => {
     const id = getFirstValue(budget, ['id', 'budget_id'])
+    const code = getFirstValue(budget, ['budget_code', 'code'])
     const projectName = getFirstValue(budget, ['project_name', 'name'], `Budget #${id ?? '-'}`)
     const budgetAmount = getFirstValue(budget, ['budget_amount', 'amount'])
     const remaining = getFirstValue(budget, ['budget_remaining', 'remaining_amount'])
+    const departmentId = getFirstValue(budget, ['department_id', 'departmentId'], '')
+    const departmentLabel =
+      [
+        getFirstValue(budget, ['department_code_snapshot', 'department_code'], ''),
+        getFirstValue(budget, ['department_name_snapshot', 'department_name'], ''),
+      ]
+        .filter(Boolean)
+        .join(' - ') || (departmentId ? `Divisi #${departmentId}` : 'Tanpa divisi')
 
     return {
       value: id,
-      label: projectName,
+      label: [code, projectName].filter(Boolean).join(' - '),
+      // Budget dikelompokkan per divisi (departemen anggaran). Backend mewajibkan semua
+      // item FRP memakai anggaran dari departemen yang sama.
+      group: departmentLabel,
+      departmentId: departmentId === '' ? '' : String(departmentId),
       meta: {
         budgetAmount,
         budgetRemaining: remaining,
       },
     }
   })
+}
+
+function sortBudgetOptionsByDivision(options) {
+  return [...options].sort(
+    (a, b) =>
+      String(a.group ?? '').localeCompare(String(b.group ?? '')) ||
+      String(a.label ?? '').localeCompare(String(b.label ?? '')),
+  )
+}
+
+function getItemsBudgetDepartmentIds(items, budgetOptions) {
+  const departmentIds = (Array.isArray(items) ? items : [])
+    .map((item) => {
+      if (!item?.budget_id) {
+        return ''
+      }
+
+      const option = budgetOptions.find(
+        (budgetOption) => String(budgetOption.value) === String(item.budget_id),
+      )
+
+      return option?.departmentId ? String(option.departmentId) : ''
+    })
+    .filter(Boolean)
+
+  return [...new Set(departmentIds)]
+}
+
+function normalizeText(value) {
+  return String(value ?? '').trim().toUpperCase()
+}
+
+function isActiveRecord(record) {
+  const isActive = getFirstValue(record, ['is_active', 'isActive'], 1)
+
+  return Number(isActive) !== 0
+}
+
+function hasCrossBudgetAccess(requesterInfo = {}, budgetAccessRules = []) {
+  // Backend (buildFrpItems) mengecek aturan CROSS_BUDGET berdasarkan departemen pemohon FRP.
+  const requesterDepartmentId = requesterInfo.department_id
+
+  return budgetAccessRules.some((rule) => {
+    const ruleDepartmentId = getFirstValue(rule, ['department_id', 'departmentId'])
+    const moduleName = normalizeText(getFirstValue(rule, ['module'], FRP_BUDGET_ACCESS_MODULE))
+    const accessType = normalizeText(
+      getFirstValue(rule, ['access_type', 'accessType'], CROSS_BUDGET_ACCESS_TYPE),
+    )
+
+    return (
+      isActiveRecord(rule) &&
+      moduleName === FRP_BUDGET_ACCESS_MODULE &&
+      accessType === CROSS_BUDGET_ACCESS_TYPE &&
+      requesterDepartmentId !== '' &&
+      requesterDepartmentId !== undefined &&
+      requesterDepartmentId !== null &&
+      String(requesterDepartmentId) === String(ruleDepartmentId)
+    )
+  })
+}
+
+function filterBudgetsByRequesterScope(budgets, requesterInfo, canUseCrossBudget) {
+  const requesterCompanyId = requesterInfo.company_id
+  const requesterDepartmentId = requesterInfo.department_id
+  const requesterClassDepartmentId = requesterInfo.class_department_id
+
+  return budgets.filter((budget) => {
+    const budgetCompanyId = getFirstValue(budget, ['company_id', 'companyId'], '')
+
+    // Anggaran harus berada di perusahaan yang sama dengan pemohon.
+    if (requesterCompanyId && budgetCompanyId && String(budgetCompanyId) !== String(requesterCompanyId)) {
+      return false
+    }
+
+    if (canUseCrossBudget) {
+      return true
+    }
+
+    // Tanpa CROSS_BUDGET, anggaran wajib sama departemen DAN kelas dengan pemohon.
+    const budgetDepartmentId = getFirstValue(budget, ['department_id', 'departmentId'], '')
+    const budgetClassDepartmentId = getFirstValue(
+      budget,
+      ['class_department_id', 'classDepartmentId'],
+      '',
+    )
+
+    return (
+      Boolean(requesterDepartmentId) &&
+      Boolean(requesterClassDepartmentId) &&
+      String(budgetDepartmentId) === String(requesterDepartmentId) &&
+      String(budgetClassDepartmentId) === String(requesterClassDepartmentId)
+    )
+  })
+}
+
+function getBudgetListParams(requesterInfo, canUseCrossBudget) {
+  const params = {
+    page: 1,
+    limit: 200,
+    is_active: 1,
+  }
+
+  if (requesterInfo.company_id) {
+    params.company_id = requesterInfo.company_id
+  }
+
+  if (!canUseCrossBudget) {
+    params.department_id = requesterInfo.department_id || undefined
+    params.class_department_id = requesterInfo.class_department_id || undefined
+  }
+
+  return params
 }
 
 function getAuthUser(response) {
@@ -221,14 +352,30 @@ function getUserRequesterInfo(user = {}) {
   const primaryDepartment = getPrimaryItem(user.departments)
   const companyCode = user.company_code ?? primaryCompany?.code
   const companyName = user.company ?? primaryCompany?.name ?? primaryCompany?.company_name
+  // Sama dengan resolveSelectedCompany di backend: company_id user, lalu perusahaan utama.
+  const companyId = user.company_id ?? primaryCompany?.id ?? primaryCompany?.company_id ?? ''
+  const departmentId =
+    user.context_department_id ??
+    user.department_id ??
+    primaryDepartment?.department_id ??
+    primaryDepartment?.id ??
+    ''
+  const classDepartmentId =
+    user.class_department_id ??
+    primaryDepartment?.class_department_id ??
+    primaryDepartment?.id ??
+    departmentId
   const departmentCode = user.department_code ?? primaryDepartment?.code
   const departmentName =
     user.department ?? primaryDepartment?.name ?? primaryDepartment?.department_name
 
   return {
     company: [companyCode, companyName].filter(Boolean).join(' - '),
+    company_id: companyId,
     division: [departmentCode, departmentName].filter(Boolean).join(' - '),
     request_by: user.name ?? user.full_name ?? user.username ?? '',
+    department_id: departmentId,
+    class_department_id: classDepartmentId,
   }
 }
 
@@ -481,16 +628,28 @@ function MobileScreenCreateFrp({
       try {
         const [
           authResponse,
+          budgetAccessRulesResponse,
           vendorsResponse,
           vendorBanksResponse,
           externalDocumentTypesResponse,
           paymentMethodsResponse,
           frpDocumentTypesResponse,
-          budgetsResponse,
         ] = await Promise.all([
           api.auth.me({
             signal: controller.signal,
           }),
+          api.budgetAccessRules.list(
+            {
+              page: 1,
+              limit: 200,
+              module: FRP_BUDGET_ACCESS_MODULE,
+              access_type: CROSS_BUDGET_ACCESS_TYPE,
+              is_active: 1,
+            },
+            {
+              signal: controller.signal,
+            },
+          ),
           api.vendors.list(
             {
               page: 1,
@@ -541,20 +700,26 @@ function MobileScreenCreateFrp({
               signal: controller.signal,
             },
           ),
-          api.budgets.list(
-            {
-              page: 1,
-              limit: 200,
-              is_active: 1,
-            },
-            {
-              signal: controller.signal,
-            },
-          ),
         ])
         const authUser = getAuthUser(authResponse)
+        const nextRequesterInfo = getUserRequesterInfo(authUser)
+        const canUseCrossBudget = hasCrossBudgetAccess(
+          nextRequesterInfo,
+          getRowsFromResponse(budgetAccessRulesResponse),
+        )
+        const budgetsResponse = await api.budgets.list(
+          getBudgetListParams(nextRequesterInfo, canUseCrossBudget),
+          {
+            signal: controller.signal,
+          },
+        )
+        const visibleBudgetRows = filterBudgetsByRequesterScope(
+          getRowsFromResponse(budgetsResponse),
+          nextRequesterInfo,
+          canUseCrossBudget,
+        )
 
-        setRequesterInfo(getUserRequesterInfo(authUser))
+        setRequesterInfo(nextRequesterInfo)
         setVendorOptions(mapVendorOptions(getRowsFromResponse(vendorsResponse)))
         setVendorBankOptions(mapVendorBankOptions(getRowsFromResponse(vendorBanksResponse)))
         setExternalDocumentTypeOptions(
@@ -566,7 +731,7 @@ function MobileScreenCreateFrp({
         setFrpDocumentTypeOptions(
           mapNameOptions(getRowsFromResponse(frpDocumentTypesResponse), 'FRP document'),
         )
-        setBudgetOptions(mapBudgetOptions(getRowsFromResponse(budgetsResponse)))
+        setBudgetOptions(sortBudgetOptionsByDivision(mapBudgetOptions(visibleBudgetRows)))
       } catch (error) {
         if (error.name === 'AbortError') {
           return
@@ -680,6 +845,18 @@ function MobileScreenCreateFrp({
 
     if (attachmentDraft.files.length > 0 && !attachmentDraft.documentTypeId) {
       nextFieldErrors.attachment_document_type_id = 'Attachment document type wajib dipilih.'
+    }
+
+    const itemBudgetDepartmentIds = getItemsBudgetDepartmentIds(formValues.items, budgetOptions)
+
+    if (itemBudgetDepartmentIds.length > 1) {
+      nextFieldErrors.items = 'Semua item FRP harus menggunakan budget dari divisi yang sama.'
+      formValues.items.forEach((item, index) => {
+        if (item.budget_id) {
+          nextFieldErrors[`items.${index}.budget_id`] =
+            'Budget harus dari divisi yang sama dengan item lain.'
+        }
+      })
     }
 
     normalizedItems.forEach((item, index) => {

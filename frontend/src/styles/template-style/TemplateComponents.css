@@ -9672,6 +9672,15 @@ table.users-table {
   line-height: 1.45;
 }
 
+.form-dropdown__group {
+  padding: 0.6rem 0.75rem 0.3rem;
+  color: #5a6b88;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .form-dropdown__empty {
   padding: 0.8rem;
   color: #5a6b88;

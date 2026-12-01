@@ -119,6 +119,7 @@ const createAttachmentFileDraft = (file) => ({
 
 const initialRequesterInfo = {
   company: '',
+  company_id: '',
   division: '',
   request_by: '',
   department_id: '',
@@ -236,17 +237,50 @@ function mapBudgetOptions(budgets) {
       budget,
       ['department_name_snapshot', 'department_name'],
     )
-    const departmentLabel = [departmentCode, departmentName].filter(Boolean).join(' - ')
+    const departmentId = getFirstValue(budget, ['department_id', 'departmentId'], '')
+    const departmentLabel =
+      [departmentCode, departmentName].filter(Boolean).join(' - ') ||
+      (departmentId ? `Divisi #${departmentId}` : 'Tanpa divisi')
 
     return {
       value: id,
-      label: [code, projectName, departmentLabel].filter(Boolean).join(' - '),
+      label: [code, projectName].filter(Boolean).join(' - '),
+      // Budget dikelompokkan per divisi (departemen anggaran). Backend mewajibkan semua
+      // item FRP memakai anggaran dari departemen yang sama.
+      group: departmentLabel,
+      departmentId: departmentId === '' ? '' : String(departmentId),
       meta: {
         budgetAmount,
         budgetRemaining: remaining,
       },
     }
   })
+}
+
+function sortBudgetOptionsByDivision(options) {
+  return [...options].sort(
+    (a, b) =>
+      String(a.group ?? '').localeCompare(String(b.group ?? '')) ||
+      String(a.label ?? '').localeCompare(String(b.label ?? '')),
+  )
+}
+
+function getItemsBudgetDepartmentIds(items, budgetOptions) {
+  const departmentIds = (Array.isArray(items) ? items : [])
+    .map((item) => {
+      if (!item?.budget_id) {
+        return ''
+      }
+
+      const option = budgetOptions.find(
+        (budgetOption) => String(budgetOption.value) === String(item.budget_id),
+      )
+
+      return option?.departmentId ? String(option.departmentId) : ''
+    })
+    .filter(Boolean)
+
+  return [...new Set(departmentIds)]
 }
 
 function formatDateInputValue(value) {
@@ -358,21 +392,31 @@ function ensureBudgetOptionsForItems(options, items) {
     return options
   }
 
-  const budgetOptions = items.map((item) => {
+  return items.reduce((currentOptions, item) => {
     const code = getFirstValue(item, ['budget_code_snapshot', 'budget_code'], '')
     const name = getFirstValue(
       item,
       ['budget_project_name_snapshot', 'budget_name_snapshot', 'project_name', 'name'],
       '',
     )
+    const departmentId = getFirstValue(item, ['budget_department_id'], '')
+    const departmentLabel = [
+      getFirstValue(item, ['budget_department_code_snapshot'], ''),
+      getFirstValue(item, ['budget_department_name_snapshot'], ''),
+    ]
+      .filter(Boolean)
+      .join(' - ')
 
-    return {
-      value: getFirstValue(item, ['budget_id', 'budgetId'], ''),
-      label: [code, name].filter(Boolean).join(' - '),
-    }
-  })
-
-  return ensureOptions(options, budgetOptions, (item) => item.label)
+    return ensureOption(
+      currentOptions,
+      getFirstValue(item, ['budget_id', 'budgetId'], ''),
+      [code, name].filter(Boolean).join(' - '),
+      {
+        group: departmentLabel || (departmentId ? `Divisi #${departmentId}` : 'Tanpa divisi'),
+        departmentId: departmentId === '' ? '' : String(departmentId),
+      },
+    )
+  }, options)
 }
 
 function ensureDocumentTypeOptions(options, frp) {
@@ -559,24 +603,10 @@ function isActiveRecord(record) {
   return Number(isActive) !== 0
 }
 
-function getUserDepartmentIds(user = {}) {
-  const departments = Array.isArray(user.departments) ? user.departments : []
-  const departmentIds = [
-    user.context_department_id,
-    user.department_id,
-    user.departmentId,
-    ...departments.map((department) =>
-      getFirstValue(department, ['department_id', 'departmentId', 'id']),
-    ),
-  ]
-
-  return departmentIds.filter(
-    (departmentId) => departmentId !== undefined && departmentId !== null && departmentId !== '',
-  )
-}
-
-function hasCrossBudgetAccess(user = {}, budgetAccessRules = []) {
-  const userDepartmentIds = getUserDepartmentIds(user)
+function hasCrossBudgetAccess(requesterInfo = {}, budgetAccessRules = []) {
+  // Backend (buildFrpItems) mengecek aturan CROSS_BUDGET berdasarkan departemen pemohon FRP,
+  // bukan seluruh departemen milik pengguna.
+  const requesterDepartmentId = requesterInfo.department_id
 
   return budgetAccessRules.some((rule) => {
     const ruleDepartmentId = getFirstValue(rule, ['department_id', 'departmentId'])
@@ -589,30 +619,45 @@ function hasCrossBudgetAccess(user = {}, budgetAccessRules = []) {
       isActiveRecord(rule) &&
       moduleName === FRP_BUDGET_ACCESS_MODULE &&
       accessType === CROSS_BUDGET_ACCESS_TYPE &&
-      userDepartmentIds.some((departmentId) => String(departmentId) === String(ruleDepartmentId))
+      requesterDepartmentId !== '' &&
+      requesterDepartmentId !== undefined &&
+      requesterDepartmentId !== null &&
+      String(requesterDepartmentId) === String(ruleDepartmentId)
     )
   })
 }
 
-function filterBudgetsByRequesterScope(budgets, requesterInfo) {
+function filterBudgetsByRequesterScope(budgets, requesterInfo, canUseCrossBudget) {
+  const requesterCompanyId = requesterInfo.company_id
   const requesterDepartmentId = requesterInfo.department_id
   const requesterClassDepartmentId = requesterInfo.class_department_id
 
   return budgets.filter((budget) => {
-    const budgetDepartmentId = getFirstValue(budget, ['department_id', 'departmentId'])
-    const budgetClassDepartmentId = getFirstValue(
-      budget,
-      ['class_department_id', 'classDepartmentId'],
-    )
+    const budgetCompanyId = getFirstValue(budget, ['company_id', 'companyId'], '')
 
-    if (!budgetDepartmentId && !budgetClassDepartmentId) {
+    // Anggaran harus berada di perusahaan yang sama dengan pemohon.
+    if (requesterCompanyId && budgetCompanyId && String(budgetCompanyId) !== String(requesterCompanyId)) {
+      return false
+    }
+
+    if (canUseCrossBudget) {
       return true
     }
 
+    // Tanpa CROSS_BUDGET, anggaran wajib sama departemen DAN kelas dengan pemohon
+    // (sama seperti validasi backend).
+    const budgetDepartmentId = getFirstValue(budget, ['department_id', 'departmentId'], '')
+    const budgetClassDepartmentId = getFirstValue(
+      budget,
+      ['class_department_id', 'classDepartmentId'],
+      '',
+    )
+
     return (
-      (requesterDepartmentId && String(budgetDepartmentId) === String(requesterDepartmentId)) ||
-      (requesterClassDepartmentId &&
-        String(budgetClassDepartmentId) === String(requesterClassDepartmentId))
+      Boolean(requesterDepartmentId) &&
+      Boolean(requesterClassDepartmentId) &&
+      String(budgetDepartmentId) === String(requesterDepartmentId) &&
+      String(budgetClassDepartmentId) === String(requesterClassDepartmentId)
     )
   })
 }
@@ -622,6 +667,10 @@ function getBudgetListParams(requesterInfo, canUseCrossBudget) {
     page: 1,
     limit: 200,
     is_active: 1,
+  }
+
+  if (requesterInfo.company_id) {
+    params.company_id = requesterInfo.company_id
   }
 
   if (!canUseCrossBudget) {
@@ -636,6 +685,8 @@ function getUserRequesterInfo(user = {}) {
   const primaryCompany = getPrimaryItem(user.companies)
   const primaryDepartment = getPrimaryItem(user.departments)
   const companyName = user.company ?? primaryCompany?.name ?? primaryCompany?.company_name
+  // Sama dengan resolveSelectedCompany di backend: company_id user, lalu perusahaan utama.
+  const companyId = user.company_id ?? primaryCompany?.id ?? primaryCompany?.company_id ?? ''
   const departmentId =
     user.context_department_id ??
     user.department_id ??
@@ -653,6 +704,7 @@ function getUserRequesterInfo(user = {}) {
 
   return {
     company: companyName ?? '',
+    company_id: companyId,
     division: [departmentCode, departmentName].filter(Boolean).join(' - '),
     request_by: user.name ?? user.full_name ?? user.username ?? '',
     department_id: departmentId,
@@ -1074,7 +1126,7 @@ function DialogCreateFrp({
         const authUser = getAuthUser(authResponse)
         const nextRequesterInfo = getUserRequesterInfo(authUser)
         const canUseCrossBudget = hasCrossBudgetAccess(
-          authUser,
+          nextRequesterInfo,
           getRowsFromResponse(budgetAccessRulesResponse),
         )
         const budgetsResponse = await api.budgets.list(
@@ -1084,9 +1136,11 @@ function DialogCreateFrp({
           },
         )
         const budgetRows = getRowsFromResponse(budgetsResponse)
-        const visibleBudgetRows = canUseCrossBudget
-          ? budgetRows
-          : filterBudgetsByRequesterScope(budgetRows, nextRequesterInfo)
+        const visibleBudgetRows = filterBudgetsByRequesterScope(
+          budgetRows,
+          nextRequesterInfo,
+          canUseCrossBudget,
+        )
         const duplicateFormValues = duplicateFrom ? mapFrpToDuplicateFormValues(duplicateFrom) : null
         const draftUserId = getFirstValue(authUser, ['id', 'user_id', 'userId'], '')
         const storedDraft = duplicateFormValues
@@ -1163,6 +1217,8 @@ function DialogCreateFrp({
           nextFrpDocumentTypeOptions = ensureDocumentTypeOptions(nextFrpDocumentTypeOptions, duplicateFrom)
           nextBudgetOptions = ensureBudgetOptionsForItems(nextBudgetOptions, duplicateFrom?.items)
         }
+
+        nextBudgetOptions = sortBudgetOptionsByDivision(nextBudgetOptions)
 
         setRequesterInfo(nextRequesterInfo)
         setVendorOptions(nextVendorOptions)
@@ -1278,6 +1334,18 @@ function DialogCreateFrp({
 
     if (!formValues.destination_bank_account_name.trim()) {
       nextFieldErrors.destination_bank_account_name = 'Nama pemilik rekening tujuan wajib diisi.'
+    }
+
+    const itemBudgetDepartmentIds = getItemsBudgetDepartmentIds(formValues.items, budgetOptions)
+
+    if (itemBudgetDepartmentIds.length > 1) {
+      nextFieldErrors.items = 'Semua item FRP harus menggunakan budget dari divisi yang sama.'
+      formValues.items.forEach((item, index) => {
+        if (item.budget_id) {
+          nextFieldErrors[`items.${index}.budget_id`] =
+            'Budget harus dari divisi yang sama dengan item lain.'
+        }
+      })
     }
 
     normalizedItems.forEach((item, index) => {

@@ -236,6 +236,36 @@ function getSelectedBudgetOption(budgetOptions, budgetId) {
   return budgetOptions.find((option) => String(option.value) === String(budgetId))
 }
 
+// Budget per divisi: semua item FRP wajib memakai budget dari divisi (departemen anggaran)
+// yang sama, jadi pilihan budget di satu baris dibatasi ke divisi item lain yang sudah dipilih.
+function getLockedBudgetDepartmentId(items, budgetOptions, currentIndex) {
+  for (let itemIndex = 0; itemIndex < items.length; itemIndex += 1) {
+    if (itemIndex === currentIndex || !items[itemIndex]?.budget_id) {
+      continue
+    }
+
+    const option = getSelectedBudgetOption(budgetOptions, items[itemIndex].budget_id)
+
+    if (option?.departmentId) {
+      return String(option.departmentId)
+    }
+  }
+
+  return ''
+}
+
+function getBudgetOptionsForRow(items, budgetOptions, currentIndex) {
+  const lockedDepartmentId = getLockedBudgetDepartmentId(items, budgetOptions, currentIndex)
+
+  if (!lockedDepartmentId) {
+    return budgetOptions
+  }
+
+  return budgetOptions.filter(
+    (option) => !option.departmentId || String(option.departmentId) === lockedDepartmentId,
+  )
+}
+
 function getBudgetMetaValue(option, metaKey) {
   const value = option?.meta?.[metaKey]
 
@@ -464,6 +494,12 @@ function TabsItems({
                 const unitPrice = toNumber(item.unit_price)
                 const amountIdr = quantity * unitPrice * exchangeRate
                 const selectedBudgetOption = getSelectedBudgetOption(budgetOptions, item.budget_id)
+                const rowBudgetOptions = getBudgetOptionsForRow(
+                  formValues.items,
+                  budgetOptions,
+                  index,
+                )
+                const hasBudgetGroups = rowBudgetOptions.some((option) => option.group)
                 const budgetAmount = formatRupiah(
                   getBudgetMetaValue(selectedBudgetOption, 'budgetAmount'),
                 )
@@ -487,8 +523,9 @@ function TabsItems({
                         slotProps={autocompleteSlotProps}
                         fullWidth
                         size="small"
-                        options={budgetOptions}
+                        options={rowBudgetOptions}
                         value={getOptionByValue(budgetOptions, item.budget_id)}
+                        groupBy={hasBudgetGroups ? (option) => option.group || '-' : undefined}
                         getOptionLabel={(option) => option?.label ?? ''}
                         isOptionEqualToValue={(option, value) =>
                           String(option.value) === String(value?.value)

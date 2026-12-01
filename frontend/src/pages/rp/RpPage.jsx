@@ -17,6 +17,8 @@ import DataTableRp from '../../components/table/rp/DataTableRp.jsx';
 import Switch from '../../components/forms/Switch.jsx';
 import ButtonCreateRp from '../../components/button/button-rp/ButtonCreateRp.jsx'
 import ButtonFilterRp from '../../components/button/button-rp/ButtonFilterRp.jsx'
+import ButtonExportRows from '../../components/button/ButtonExportRows.jsx'
+import { rpExportColumns } from '../../components/table/rp/rp-export-columns.js'
 import MobileButtonCreate from '../../mobile/mobile-button/frp/MobileButtonCreate.jsx'
 
 // Dialog Frp
@@ -795,6 +797,12 @@ function RpPage(props) {
               onFilterChange={updateRpFilter}
             />
           </ButtonFilterRp>
+          <ButtonExportRows
+            rows={shouldLoadFrp ? visibleFrp : []}
+            columns={rpExportColumns}
+            sheetName="RP"
+            fileName="rp-export"
+          />
           {!isManager ? (
             <ButtonCreateRp
               dialogProps={{

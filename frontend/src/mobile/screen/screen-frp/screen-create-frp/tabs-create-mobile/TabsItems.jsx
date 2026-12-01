@@ -37,6 +37,33 @@ function getSelectedBudgetOption(budgetOptions, budgetId) {
   return budgetOptions.find((option) => String(option.value) === String(budgetId))
 }
 
+// Budget per divisi: semua item FRP wajib memakai budget dari divisi (departemen anggaran)
+// yang sama, jadi pilihan budget di satu item dibatasi ke divisi item lain yang sudah dipilih.
+function getBudgetOptionsForItem(items, budgetOptions, currentIndex) {
+  let lockedDepartmentId = ''
+
+  for (let itemIndex = 0; itemIndex < items.length; itemIndex += 1) {
+    if (itemIndex === currentIndex || !items[itemIndex]?.budget_id) {
+      continue
+    }
+
+    const option = getSelectedBudgetOption(budgetOptions, items[itemIndex].budget_id)
+
+    if (option?.departmentId) {
+      lockedDepartmentId = String(option.departmentId)
+      break
+    }
+  }
+
+  if (!lockedDepartmentId) {
+    return budgetOptions
+  }
+
+  return budgetOptions.filter(
+    (option) => !option.departmentId || String(option.departmentId) === lockedDepartmentId,
+  )
+}
+
 function getBudgetMetaValue(option, metaKey) {
   const value = option?.meta?.[metaKey]
 
@@ -60,6 +87,7 @@ function MobileTabsItems({
         const unitPrice = toNumber(item.unit_price)
         const amount = quantity * unitPrice
         const selectedBudgetOption = getSelectedBudgetOption(budgetOptions, item.budget_id)
+        const itemBudgetOptions = getBudgetOptionsForItem(formValues.items, budgetOptions, index)
         const budgetAmount = formatRupiah(getBudgetMetaValue(selectedBudgetOption, 'budgetAmount'))
         const budgetRemaining = formatRupiah(
           getBudgetMetaValue(selectedBudgetOption, 'budgetRemaining'),
@@ -85,7 +113,7 @@ function MobileTabsItems({
                 <DropdownSearch
                   label="Budget"
                   value={item.budget_id}
-                  options={budgetOptions}
+                  options={itemBudgetOptions}
                   placeholder={isOptionsLoading ? 'Memuat budget...' : 'Pilih budget'}
                   searchPlaceholder="Cari budget..."
                   emptyMessage="Budget aktif tidak ditemukan."

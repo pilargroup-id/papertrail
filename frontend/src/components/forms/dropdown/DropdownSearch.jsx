@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { Check, ChevronDown, SearchMd } from '../../layoute/TemplateIcons.jsx'
@@ -56,8 +56,10 @@ function DropdownSearch({
       return normalizedOptions
     }
 
-    return normalizedOptions.filter((option) =>
-      String(option.label).toLowerCase().includes(normalizedQuery),
+    return normalizedOptions.filter(
+      (option) =>
+        String(option.label).toLowerCase().includes(normalizedQuery) ||
+        (option.group ? String(option.group).toLowerCase().includes(normalizedQuery) : false),
     )
   }, [normalizedOptions, query])
 
@@ -191,15 +193,24 @@ function DropdownSearch({
                 {filteredOptions.length > 0 ? (
                   filteredOptions.map((option, index) => {
                     const selected = option.value === value
+                    // Opsi boleh punya `group` untuk menampilkan header kelompok (mis. per divisi).
+                    // Opsi harus sudah terurut per group agar header tidak berulang.
+                    const showGroupHeader =
+                      Boolean(option.group) && option.group !== filteredOptions[index - 1]?.group
 
                     return (
+                      <Fragment key={getOptionRenderKey(option, index)}>
+                      {showGroupHeader ? (
+                        <div className="form-dropdown__group" role="presentation">
+                          {option.group}
+                        </div>
+                      ) : null}
                       <button
                         className={`form-dropdown__item${selected ? ' form-dropdown__item--selected' : ''}`}
                         type="button"
                         role="option"
                         aria-selected={selected}
                         disabled={option.disabled}
-                        key={getOptionRenderKey(option, index)}
                         onClick={() => {
                           onChange?.(option.value, option)
                           setOpen(false)
@@ -209,6 +220,7 @@ function DropdownSearch({
                         <span>{option.label}</span>
                         {selected ? <Check size={16} /> : null}
                       </button>
+                      </Fragment>
                     )
                   })
                 ) : (
