@@ -6,6 +6,7 @@ import DialogEditBudgets from '../../../../components/Dialog/dialog-budgets/Dial
 import DialogTransferBudget from '../../../../components/Dialog/dialog-budgets/DialogTransferBudget.jsx';
 import DialogAdjustBudget from '../../../../components/Dialog/dialog-budgets/DialogAdjustBudget.jsx';
 import DrawerBudgetHistory from '../../../../components/Dialog/dialog-budgets/DrawerBudgetHistory.jsx';
+import DialogBudgetPeriodRecap from '../../../../components/Dialog/dialog-budgets/DialogBudgetPeriodRecap.jsx';
 import DataTableBudget from '../../../../components/table/master-table/budget/DataTableBudget.jsx';
 import SearchFrp from '../../../../mobile/search-mobile/SearchFrp.jsx';
 
@@ -172,6 +173,7 @@ function BudgetsPage(props) {
   const [exportError, setExportError] = useState('')
   const [historyBudget, setHistoryBudget] = useState(null)
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
+  const [periodRecapBudget, setPeriodRecapBudget] = useState(null)
   // null = masih memuat; { all: true } = cross budget; { departmentId } = hanya divisi sendiri.
   const [budgetScope, setBudgetScope] = useState(null)
   const [canManageBudget, setCanManageBudget] = useState(false)
@@ -451,6 +453,7 @@ function BudgetsPage(props) {
             : undefined
         }
         onHistory={canManageBudget ? openBudgetHistory : undefined}
+        onPeriodRecap={canManageBudget ? setPeriodRecapBudget : undefined}
         isStatusUpdating={(vendor) => updatingStatusIds.has(String(vendor?.id))}
         onStatusChange={canManageBudget ? handleVendorStatusChange : undefined}
       />
@@ -486,6 +489,14 @@ function BudgetsPage(props) {
             setReloadToken((currentValue) => currentValue + 1)
           }}
           onAdjusted={handleAdjustCompleted}
+        />
+      )}
+
+      {periodRecapBudget && (
+        <DialogBudgetPeriodRecap
+          key={periodRecapBudget.id}
+          budget={periodRecapBudget}
+          onClose={() => setPeriodRecapBudget(null)}
         />
       )}
 

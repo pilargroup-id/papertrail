@@ -2,6 +2,7 @@ import DataTableAction, { DataTableStatus } from '../../DataTableAction.jsx'
 import ButtonEditBudgets from '../../../button/button-budgets/ButtonEditBudgets.jsx'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
+import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
 import { SwitchHorizontal01 } from '../../../layoute/TemplateIcons.jsx'
 
 function EditActionButton(props) {
@@ -71,6 +72,44 @@ function formatRupiah(value) {
   const number = Number(value)
 
   return Number.isFinite(number) ? rupiahFormatter.format(number) : String(value)
+}
+
+const periodFormatter = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' })
+
+function formatPeriod(budget) {
+  const year = Number(budget?.period_year)
+  const month = Number(budget?.period_month)
+
+  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+    return '-'
+  }
+
+  return periodFormatter.format(new Date(year, month - 1, 1))
+}
+
+function getPeriodSortValue(budget) {
+  return (Number(budget?.period_year) || 0) * 100 + (Number(budget?.period_month) || 0)
+}
+
+function PeriodRecapButton({ budget, onClick }) {
+  const label = formatPeriod(budget)
+
+  return (
+    <button
+      type="button"
+      className="users-table__icon-button frp-icon-button frp-icon-button--with-label"
+      disabled={!budget?.id}
+      title={`Lihat rekap adjustment per periode ${budget?.budget_code ?? ''}`.trim()}
+      aria-label={`Rekap periode ${label}`}
+      onClick={(event) => {
+        event.stopPropagation()
+        onClick(budget)
+      }}
+    >
+      <CalendarMonthRoundedIcon aria-hidden="true" sx={{ fontSize: 16 }} />
+      <span>{label}</span>
+    </button>
+  )
 }
 
 function getBanksStatusLabel(budgets) {
@@ -148,6 +187,15 @@ const columnsDataTableBudgetType = [
     minWidth: 220,
   },
   {
+    key: 'period',
+    header: 'Periode',
+    accessor: formatPeriod,
+    sortAccessor: getPeriodSortValue,
+    sortType: 'number',
+    nowrap: true,
+    minWidth: 140,
+  },
+  {
     key: 'budget_type_name',
     header: 'Budget Type',
     accessor: 'budget_type_name',
@@ -190,6 +238,7 @@ const columnsDataTableBudgetType = [
 const defaultMobileCard = {
   subtitle: (budget) => `Budget Code: ${budget?.budget_code ?? '-'}`,
   rows: [
+    { key: 'period', label: 'Periode', value: formatPeriod },
     { key: 'budget_remaining', label: 'Remaining', value: (budget) => formatRupiah(budget?.budget_remaining) },
     { key: 'budget_amount', label: 'Budget Amount', value: (budget) => formatRupiah(budget?.budget_amount) },
     { key: 'budget_reserved', label: 'Reserved', value: (budget) => formatRupiah(budget?.budget_reserved) },
@@ -219,16 +268,35 @@ function DataTableBudgetType({
   onTransfer,
   onAdjust,
   onHistory,
+  onPeriodRecap,
   onStatusChange,
   SwitchComponent,
   mobileCard = defaultMobileCard,
   className,
   ...props
 }) {
+  const canOpenPeriodRecap = typeof onPeriodRecap === 'function'
+  const columnsWithPeriod = canOpenPeriodRecap
+    ? columns.map((column) =>
+        column.key === 'period'
+          ? { ...column, render: (budget) => <PeriodRecapButton budget={budget} onClick={onPeriodRecap} /> }
+          : column,
+      )
+    : columns
+  const mobileCardWithPeriod = canOpenPeriodRecap && mobileCard && Array.isArray(mobileCard.rows)
+    ? {
+        ...mobileCard,
+        rows: mobileCard.rows.map((row) =>
+          row.key === 'period'
+            ? { ...row, value: (budget) => <PeriodRecapButton budget={budget} onClick={onPeriodRecap} /> }
+            : row,
+        ),
+      }
+    : mobileCard
   const shouldRenderStatusSwitch =
     typeof onStatusChange === 'function' && typeof SwitchComponent === 'function'
   const resolvedColumns = shouldRenderStatusSwitch
-    ? columns.map((column) =>
+    ? columnsWithPeriod.map((column) =>
         column.key === 'status'
           ? {
               ...column,
@@ -241,21 +309,21 @@ function DataTableBudgetType({
             }
           : column,
       )
-    : columns
+    : columnsWithPeriod
   const resolvedMobileCard =
-    shouldRenderStatusSwitch && mobileCard !== false
+    shouldRenderStatusSwitch && mobileCardWithPeriod !== false
       ? {
-          ...(mobileCard ?? {}),
+          ...(mobileCardWithPeriod ?? {}),
           header: {
-            ...(mobileCard?.header ?? {}),
+            ...(mobileCardWithPeriod?.header ?? {}),
             status: {
               label: (budgets) => getBanksStatusLabel(budgets),
               variant: (budgets) => getBanksStatusVariant(budgets),
-              ...(mobileCard?.header?.status ?? {}),
+              ...(mobileCardWithPeriod?.header?.status ?? {}),
             },
           },
         }
-      : mobileCard
+      : mobileCardWithPeriod
   const defaultActions = [
     typeof onEdit === 'function'
       ? {

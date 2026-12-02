@@ -17,14 +17,18 @@ import {
 } from '@mui/material'
 
 import api from '../../../services/api.js'
+import { BudgetFieldGrid, BudgetSelectField } from './BudgetFormFields.jsx'
 import {
   budgetLabel,
+  findOption,
   formatBalance,
   minimumBudgetMovementCents,
+  monthOptions,
   parseBudgetAmount,
   rupiah,
   rupiahDigits,
   toCents,
+  yearOptions,
 } from './budgetFormUtils.js'
 
 const OPERATION_INCREASE = 'INCREASE'
@@ -141,6 +145,9 @@ function DialogAdjustBudget({ budget: initialBudget, onClose, onAdjusted }) {
   const [operation, setOperation] = useState(OPERATION_INCREASE)
   const [amountInput, setAmountInput] = useState('')
   const [reasonInput, setReasonInput] = useState('')
+  // Periode pencatatan adjustment dipilih operator; sengaja tidak default ke bulan berjalan.
+  const [periodYear, setPeriodYear] = useState('')
+  const [periodMonth, setPeriodMonth] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [submitError, setSubmitError] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -149,6 +156,10 @@ function DialogAdjustBudget({ budget: initialBudget, onClose, onAdjusted }) {
   const amountCents = toCents(budget?.budget_amount)
   const remainingCents = toCents(budget?.budget_remaining)
   const isDecrease = operation === OPERATION_DECREASE
+  const masterPeriodMonth = findOption(monthOptions, budget?.period_month)
+  const masterPeriodLabel = masterPeriodMonth && budget?.period_year
+    ? `${masterPeriodMonth.label} ${budget.period_year}`
+    : ''
   const exceedsBalance = isDecrease && amount !== null && remainingCents !== null && amount.cents > remainingCents
   const amountError = fieldErrors.amount || (exceedsBalance ? insufficientBalanceText : '')
   const canPreview = amount && amount.cents >= minimumBudgetMovementCents && !exceedsBalance
@@ -178,6 +189,12 @@ function DialogAdjustBudget({ budget: initialBudget, onClose, onAdjusted }) {
     } else if (exceedsBalance) {
       errors.amount = insufficientBalanceText
     }
+    if (!periodYear) {
+      errors.period_year = 'Pilih tahun periode.'
+    }
+    if (!periodMonth) {
+      errors.period_month = 'Pilih bulan periode.'
+    }
     if (!reason) {
       errors.reason = 'Isi alasan adjustment.'
     }
@@ -195,6 +212,8 @@ function DialogAdjustBudget({ budget: initialBudget, onClose, onAdjusted }) {
         operation,
         amount: amount.value,
         reason,
+        period_year: Number(periodYear),
+        period_month: Number(periodMonth),
       })
     } catch (error) {
       const outcomeUnknown = !error.status || error.status >= 500
@@ -211,7 +230,12 @@ function DialogAdjustBudget({ budget: initialBudget, onClose, onAdjusted }) {
       setIsSubmitting(false)
     }
 
-    onAdjusted?.({ operation, amount: amount.value })
+    onAdjusted?.({
+      operation,
+      amount: amount.value,
+      period_year: Number(periodYear),
+      period_month: Number(periodMonth),
+    })
   }
 
   return (
@@ -284,6 +308,46 @@ function DialogAdjustBudget({ budget: initialBudget, onClose, onAdjusted }) {
                 </ToggleButton>
               ))}
             </ToggleButtonGroup>
+          </Box>
+
+          <Box component="fieldset" sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}>
+            <Typography component="legend" variant="caption" color="text.secondary" sx={{ p: 0, mb: 1 }}>
+              Periode adjustment
+            </Typography>
+            <BudgetFieldGrid>
+              <BudgetSelectField
+                required
+                disableClearable
+                label="Bulan"
+                placeholder="Pilih bulan"
+                value={periodMonth}
+                options={monthOptions}
+                disabled={isSubmitting}
+                error={fieldErrors.period_month}
+                onChange={(value) => {
+                  setPeriodMonth(value)
+                  setFieldErrors((current) => ({ ...current, period_month: '' }))
+                }}
+              />
+              <BudgetSelectField
+                required
+                disableClearable
+                label="Tahun"
+                placeholder="Pilih tahun"
+                value={periodYear}
+                options={yearOptions}
+                disabled={isSubmitting}
+                error={fieldErrors.period_year}
+                onChange={(value) => {
+                  setPeriodYear(value)
+                  setFieldErrors((current) => ({ ...current, period_year: '' }))
+                }}
+              />
+            </BudgetFieldGrid>
+            <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.75, mx: 0.25 }}>
+              Periode pencatatan adjustment, tidak mengubah periode master budget
+              {masterPeriodLabel ? ` (${masterPeriodLabel})` : ''}.
+            </Typography>
           </Box>
 
           <TextField
