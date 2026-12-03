@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import api from '../../../services/api.js'
 import {
@@ -51,7 +51,8 @@ function appendMissingOption(options, option) {
   return [...options, option]
 }
 
-function EditBudgetForm({ eyebrow, title, budget, onClose, onUpdated }) {
+function EditBudgetForm({ eyebrow, title, budget, onClose, onUpdated, updateBudget }) {
+  const submitting = useRef(false)
   const [formValues, setFormValues] = useState(() => mapBudgetToFormValues(budget))
   const [fieldErrors, setFieldErrors] = useState({})
   const [submitError, setSubmitError] = useState('')
@@ -78,10 +79,12 @@ function EditBudgetForm({ eyebrow, title, budget, onClose, onUpdated }) {
     loadActiveBudgetTypeOptions(controller.signal)
       .then((options) => {
         // Budget type yang sudah nonaktif tetap ditampilkan agar nilai lama tidak hilang.
-        setBudgetTypeOptions(appendMissingOption(options, makeBudgetTypeOption(budget)))
+        if (!controller.signal.aborted) {
+          setBudgetTypeOptions(appendMissingOption(options, makeBudgetTypeOption(budget)))
+        }
       })
       .catch((error) => {
-        if (error.name !== 'AbortError') {
+        if (!controller.signal.aborted) {
           setBudgetTypeOptions(appendMissingOption([], makeBudgetTypeOption(budget)))
           setOptionsError(error.message || 'Gagal memuat budget type.')
         }
@@ -98,7 +101,7 @@ function EditBudgetForm({ eyebrow, title, budget, onClose, onUpdated }) {
   const handleSubmit = async (event) => {
     event.preventDefault()
 
-    if (isSubmitting || isOptionsLoading) {
+    if (submitting.current || isOptionsLoading) {
       return
     }
 
@@ -139,10 +142,11 @@ function EditBudgetForm({ eyebrow, title, budget, onClose, onUpdated }) {
       return
     }
 
+    submitting.current = true
     setIsSubmitting(true)
 
     try {
-      const response = await api.budgets.update(budgetId, {
+      const response = await updateBudget(budgetId, {
         budget_code: normalizedBudgetCode,
         project_name: normalizedProjectName,
         budget_type_id: formValues.budget_type_id,
@@ -181,6 +185,7 @@ function EditBudgetForm({ eyebrow, title, budget, onClose, onUpdated }) {
 
       setSubmitError(error.message || 'Gagal memperbarui budget.')
     } finally {
+      submitting.current = false
       setIsSubmitting(false)
     }
   }
@@ -192,6 +197,7 @@ function EditBudgetForm({ eyebrow, title, budget, onClose, onUpdated }) {
       onClose={onClose}
       onSubmit={handleSubmit}
       isSubmitting={isSubmitting}
+      allowCloseWhileSubmitting
       submitDisabled={isOptionsLoading}
       submitLabel={isOptionsLoading ? 'Loading...' : 'Simpan'}
       submittingLabel="Saving..."
@@ -292,6 +298,7 @@ function DialogEditBudgets({
   budget = null,
   onClose,
   onUpdated,
+  updateBudget = api.budgets.update,
 }) {
   const resolvedBudget = budget ?? budgetType ?? vendor ?? user
 
@@ -307,6 +314,7 @@ function DialogEditBudgets({
       budget={resolvedBudget}
       onClose={onClose}
       onUpdated={onUpdated}
+      updateBudget={updateBudget}
     />
   )
 }

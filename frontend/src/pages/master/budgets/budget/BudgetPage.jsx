@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import { useOutletContext } from 'react-router-dom';
 import api from '../../../../services/api.js';
@@ -9,6 +9,14 @@ import DrawerBudgetHistory from '../../../../components/Dialog/dialog-budgets/Dr
 import DialogBudgetPeriodRecap from '../../../../components/Dialog/dialog-budgets/DialogBudgetPeriodRecap.jsx';
 import DataTableBudget from '../../../../components/table/master-table/budget/DataTableBudget.jsx';
 import SearchFrp from '../../../../mobile/search-mobile/SearchFrp.jsx';
+import ButtonFilterFrp from '../../../../components/button/button-frp/ButtonFilterFrp.jsx';
+import BudgetFilter from './BudgetFilter.jsx';
+import {
+  BUDGET_STATUS_ACTIVE,
+  BUDGET_STATUS_ALL,
+  BUDGET_STATUS_INACTIVE,
+  initialBudgetFilters,
+} from './budgetFilterConstants.js';
 
 // Button Vendor
 import Switch from '../../../../components/forms/Switch.jsx';
@@ -105,6 +113,55 @@ function hasAnyCrossBudgetRule(divisionId, rules = []) {
   )
 }
 
+function normalizeFilterValue(value) {
+  return String(value ?? '').trim().toLowerCase()
+}
+
+function getFilterOptions(rows, key) {
+  return Array.from(
+    new Set(
+      rows
+        .map((row) => row?.[key])
+        .filter((value) => value !== undefined && value !== null && String(value).trim() !== '')
+        .map((value) => String(value).trim()),
+    ),
+  ).sort((a, b) => a.localeCompare(b, 'id'))
+}
+
+function getBudgetPeriodKey(budget) {
+  const year = Number(budget?.period_year)
+  const month = Number(budget?.period_month)
+
+  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+    return ''
+  }
+
+  return `${year}-${String(month).padStart(2, '0')}`
+}
+
+function matchesBudgetFilters(budget, filters) {
+  const isActive = Number(budget?.is_active ?? 1) !== 0
+
+  if (filters.status === BUDGET_STATUS_ACTIVE && !isActive) {
+    return false
+  }
+
+  if (filters.status === BUDGET_STATUS_INACTIVE && isActive) {
+    return false
+  }
+
+  return (
+    (!filters.budgetType ||
+      normalizeFilterValue(budget?.budget_type_name) === normalizeFilterValue(filters.budgetType)) &&
+    (!filters.company ||
+      normalizeFilterValue(budget?.company_name_snapshot) === normalizeFilterValue(filters.company)) &&
+    (!filters.department ||
+      normalizeFilterValue(budget?.department_name_snapshot) ===
+        normalizeFilterValue(filters.department)) &&
+    (!filters.period || getBudgetPeriodKey(budget) === filters.period)
+  )
+}
+
 function getVendorFromResponse(response) {
   const candidates = [
     response?.data?.data,
@@ -146,6 +203,14 @@ function updateVendorRecord(budgets, budgetsId, updatedBudgetType) {
   )
 }
 
+function getBudgetActionKey(action, budget) {
+  return `${action}:${budget.id}`
+}
+
+function isBudgetMovement(action) {
+  return action === 'adjust' || action === 'transfer'
+}
+
 function BudgetsPage(props) {
   const outletContext = useOutletContext() ?? {}
   const activePage = props.activePage ?? outletContext.activePage
@@ -164,19 +229,17 @@ function BudgetsPage(props) {
   const [isLoading, setIsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [updatingStatusIds, setUpdatingStatusIds] = useState(() => new Set())
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
-  const [selectedBudgetType, setSelectedBudgetType] = useState(null)
-  const [transferSource, setTransferSource] = useState(null)
-  const [adjustTarget, setAdjustTarget] = useState(null)
+  const [budgetDialog, setBudgetDialog] = useState(null)
+  const [pendingBudgetActions, setPendingBudgetActions] = useState(() => new Set())
+  const [budgetActionWarning, setBudgetActionWarning] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
   const [exportError, setExportError] = useState('')
-  const [historyBudget, setHistoryBudget] = useState(null)
-  const [isHistoryOpen, setIsHistoryOpen] = useState(false)
-  const [periodRecapBudget, setPeriodRecapBudget] = useState(null)
   // null = masih memuat; { all: true } = cross budget; { departmentId } = hanya divisi sendiri.
   const [budgetScope, setBudgetScope] = useState(null)
   const [canManageBudget, setCanManageBudget] = useState(false)
+  const [isFilterOpen, setIsFilterOpen] = useState(false)
+  const [budgetFilters, setBudgetFilters] = useState(initialBudgetFilters)
   const scopeErrorMessage = !budgetScope
     ? ''
     : budgetScope.error ||
@@ -280,21 +343,6 @@ function BudgetsPage(props) {
     setReloadToken((currentValue) => currentValue + 1)
   }
 
-  const handleTransferCompleted = () => {
-    setTransferSource(null)
-    setSuccessMessage('Transfer budget berhasil.')
-    setReloadToken((currentValue) => currentValue + 1)
-  }
-
-  const handleAdjustCompleted = ({ operation } = {}) => {
-    const budgetCode = adjustTarget?.budget_code
-    setAdjustTarget(null)
-    setSuccessMessage(
-      `${operation === 'DECREASE' ? 'Pengurangan' : 'Penambahan'} budget${budgetCode ? ` ${budgetCode}` : ''} berhasil.`,
-    )
-    setReloadToken((currentValue) => currentValue + 1)
-  }
-
   const handleImportCompleted = ({ applied = 0, skipped = 0 } = {}) => {
     setSuccessMessage(
       `Import budget berhasil: ${applied} data ditambahkan${skipped ? `, ${skipped} dilewati` : ''}.`,
@@ -302,37 +350,63 @@ function BudgetsPage(props) {
     setReloadToken((currentValue) => currentValue + 1)
   }
 
-  const openBudgetHistory = (budget) => {
-    if (budget?.id === undefined || budget?.id === null) {
+  const isBudgetActionPending = (action, budget) =>
+    budget?.id != null && pendingBudgetActions.has(getBudgetActionKey(action, budget))
+
+  const openBudgetDialog = (action, budget) => {
+    if (budget?.id == null || isBudgetActionPending(action, budget)) {
       return
     }
 
-    setHistoryBudget(budget)
-    setIsHistoryOpen(true)
+    if (isBudgetMovement(action)) {
+      setSuccessMessage('')
+    }
+    setBudgetDialog({ action, budget })
   }
 
-  const openEditDialog = (budgets) => {
-    setSelectedBudgetType(budgets)
-    setIsEditDialogOpen(true)
+  const closeBudgetDialog = (dialog) => {
+    // Respons yang tiba setelah dialog ditutup tidak boleh menutup dialog berikutnya.
+    setBudgetDialog((currentDialog) => currentDialog === dialog ? null : currentDialog)
+    if (isBudgetMovement(dialog.action)) {
+      setReloadToken((currentValue) => currentValue + 1)
+    }
   }
 
-  const closeEditDialog = () => {
-    setIsEditDialogOpen(false)
-    setSelectedBudgetType(null)
+  const runBudgetRequest = async ({ action, budget }, request) => {
+    const actionKey = getBudgetActionKey(action, budget)
+    setPendingBudgetActions((currentActions) => new Set(currentActions).add(actionKey))
+
+    try {
+      return await request()
+    } catch (error) {
+      if (isBudgetMovement(action) && (!error.status || error.status >= 500)) {
+        const actionLabel = action === 'adjust' ? 'Adjustment' : 'Transfer'
+        const budgetCode = budget.budget_code ?? budget.id
+        setBudgetActionWarning(
+          `Status ${actionLabel} untuk budget ${budgetCode} belum dapat dipastikan. Periksa History budget sebelum mencoba lagi.`,
+        )
+        setReloadToken((currentValue) => currentValue + 1)
+      }
+      throw error
+    } finally {
+      setPendingBudgetActions((currentActions) => {
+        const nextActions = new Set(currentActions)
+        nextActions.delete(actionKey)
+        return nextActions
+      })
+    }
   }
 
-  const handleVendorUpdated = async (response) => {
+  const handleBudgetUpdated = (response) => {
     const updatedVendor = getVendorFromResponse(response)
 
     if (updatedVendor?.id !== undefined && updatedVendor?.id !== null) {
       setBudgetType((currentVendors) =>
         updateVendorRecord(currentVendors, updatedVendor.id, updatedVendor),
       )
-    } else if (selectedBudgetType?.id !== undefined && selectedBudgetType?.id !== null) {
+    } else {
       setReloadToken((currentValue) => currentValue + 1)
     }
-
-    closeEditDialog()
   }
 
   const handleVendorStatusChange = async (budgets, nextIsActive) => {
@@ -377,11 +451,44 @@ function BudgetsPage(props) {
     }
   }
 
+  const updateBudgetFilter = (filterName, value) => {
+    setBudgetFilters((currentFilters) => ({
+      ...currentFilters,
+      [filterName]: value,
+    }))
+  }
+
+  const budgetTypeFilterOptions = useMemo(() => getFilterOptions(budgets, 'budget_type_name'), [budgets])
+  const companyFilterOptions = useMemo(() => getFilterOptions(budgets, 'company_name_snapshot'), [budgets])
+  const departmentFilterOptions = useMemo(
+    () => getFilterOptions(budgets, 'department_name_snapshot'),
+    [budgets],
+  )
+  const hasActiveBudgetFilter = Boolean(
+    budgetFilters.budgetType ||
+      budgetFilters.company ||
+      budgetFilters.department ||
+      budgetFilters.period ||
+      budgetFilters.status !== BUDGET_STATUS_ALL,
+  )
+  const visibleBudgets = useMemo(
+    () => budgets.filter((budget) => matchesBudgetFilters(budget, budgetFilters)),
+    [budgets, budgetFilters],
+  )
+
   const emptyMessage = scopeErrorMessage
     ? scopeErrorMessage
     : isLoading || !budgetScope
     ? 'Memuat data Budget Type...'
-    : errorMessage ||(searchQuery ? 'Data tidak ditemukan. Coba pakai kata kunci lain.' : 'Belum ada data.')
+    : errorMessage ||
+      (hasActiveBudgetFilter
+        ? 'Data tidak ditemukan untuk filter yang dipilih.'
+        : searchQuery
+        ? 'Data tidak ditemukan. Coba pakai kata kunci lain.'
+        : 'Belum ada data.')
+
+  const dialogBudget = budgetDialog?.budget
+  const closeActiveBudgetDialog = () => closeBudgetDialog(budgetDialog)
 
   return (
     <section
@@ -396,6 +503,25 @@ function BudgetsPage(props) {
 
         <div className="users-table-card__actions frp-page__desktop-actions">
           <SearchFrp searchProps={searchProps} variant="desktop" />
+          <ButtonFilterFrp
+            label={isFilterOpen ? 'Tutup filter' : 'Buka filter'}
+            dialogId="budget-desktop-filter"
+            dialogLabel="Filter Budget"
+            isOpen={isFilterOpen}
+            isActive={hasActiveBudgetFilter}
+            onClose={() => setIsFilterOpen(false)}
+            onClick={() => setIsFilterOpen((isOpen) => !isOpen)}
+          >
+            <BudgetFilter
+              filters={budgetFilters}
+              budgetTypeOptions={budgetTypeFilterOptions}
+              companyOptions={companyFilterOptions}
+              departmentOptions={departmentFilterOptions}
+              isActive={hasActiveBudgetFilter}
+              onFilterChange={updateBudgetFilter}
+              onReset={() => setBudgetFilters(initialBudgetFilters)}
+            />
+          </ButtonFilterFrp>
           <ButtonImportBudgets
             onClick={() => setSuccessMessage('')}
             onImported={handleImportCompleted}
@@ -405,7 +531,9 @@ function BudgetsPage(props) {
               setSuccessMessage('')
               setExportError('')
             }}
+            departmentId={budgetScope?.all ? undefined : budgetScope?.departmentId}
             onExported={() => setSuccessMessage('Data budget berhasil diunduh.')}
+            onPeriodExported={() => setSuccessMessage('Laporan budget semua periode berhasil diunduh.')}
             onError={(error) => setExportError(error.message || 'Gagal mengunduh data budget.')}
           />
           <ButtonCreateBudgets
@@ -430,83 +558,81 @@ function BudgetsPage(props) {
         </Alert>
       )}
 
+      {budgetActionWarning && (
+        <Alert severity="warning" onClose={() => setBudgetActionWarning('')}>
+          {budgetActionWarning}
+        </Alert>
+      )}
+
       <DataTableBudget
-        rows={scopeErrorMessage ? [] : budgets}
+        rows={scopeErrorMessage ? [] : visibleBudgets}
         tableLabel={`${pageTitle} table`}
         emptyMessage={emptyMessage}
         SwitchComponent={Switch}
-        onEdit={canManageBudget ? openEditDialog : undefined}
-        onTransfer={
-          canManageBudget
-            ? (budget) => {
-                setSuccessMessage('')
-                setTransferSource(budget)
-              }
-            : undefined
-        }
-        onAdjust={
-          canManageBudget
-            ? (budget) => {
-                setSuccessMessage('')
-                setAdjustTarget(budget)
-              }
-            : undefined
-        }
-        onHistory={canManageBudget ? openBudgetHistory : undefined}
-        onPeriodRecap={canManageBudget ? setPeriodRecapBudget : undefined}
+        onEdit={canManageBudget ? (budget) => openBudgetDialog('edit', budget) : undefined}
+        onTransfer={canManageBudget ? (budget) => openBudgetDialog('transfer', budget) : undefined}
+        onAdjust={canManageBudget ? (budget) => openBudgetDialog('adjust', budget) : undefined}
+        onHistory={canManageBudget ? (budget) => openBudgetDialog('history', budget) : undefined}
+        onPeriodRecap={canManageBudget ? (budget) => openBudgetDialog('recap', budget) : undefined}
+        isActionPending={isBudgetActionPending}
         isStatusUpdating={(vendor) => updatingStatusIds.has(String(vendor?.id))}
         onStatusChange={canManageBudget ? handleVendorStatusChange : undefined}
       />
 
-      <DialogEditBudgets
-        key={selectedBudgetType?.id ?? 'budget-edit-dialog'}
-        isOpen={isEditDialogOpen}
-        title={`Edit ${selectedBudgetType?.project_name ?? 'Budget'}`}
-        budgetType={selectedBudgetType}
-        onClose={closeEditDialog}
-        onUpdated={handleVendorUpdated}
-      />
+      {budgetDialog?.action === 'edit' && (
+        <DialogEditBudgets
+          key={dialogBudget.id}
+          isOpen
+          title={`Edit ${dialogBudget.project_name ?? 'Budget'}`}
+          budget={dialogBudget}
+          onClose={closeActiveBudgetDialog}
+          onUpdated={handleBudgetUpdated}
+          updateBudget={(id, data) => runBudgetRequest(budgetDialog, () => api.budgets.update(id, data))}
+        />
+      )}
 
-      {transferSource && (
+      {budgetDialog?.action === 'transfer' && (
         <DialogTransferBudget
-          source={transferSource}
-          onClose={() => {
-            setTransferSource(null)
-            // Muat ulang agar saldo di tabel tidak basi setelah transfer gagal/dibatalkan.
-            setReloadToken((currentValue) => currentValue + 1)
-          }}
-          onTransferred={handleTransferCompleted}
+          key={dialogBudget.id}
+          source={dialogBudget}
+          onClose={closeActiveBudgetDialog}
+          onTransferred={() => setSuccessMessage('Transfer budget berhasil.')}
+          transferBudget={(data) => runBudgetRequest(budgetDialog, () => api.budgets.transfer(data))}
         />
       )}
 
-      {adjustTarget && (
+      {budgetDialog?.action === 'adjust' && (
         <DialogAdjustBudget
-          key={adjustTarget.id}
-          budget={adjustTarget}
-          onClose={() => {
-            setAdjustTarget(null)
-            // Muat ulang agar saldo di tabel tidak basi setelah adjustment gagal/dibatalkan.
-            setReloadToken((currentValue) => currentValue + 1)
+          key={dialogBudget.id}
+          budget={dialogBudget}
+          onClose={closeActiveBudgetDialog}
+          onAdjusted={({ operation }) => {
+            const budgetCode = dialogBudget.budget_code
+            setSuccessMessage(
+              `${operation === 'DECREASE' ? 'Pengurangan' : 'Penambahan'} budget${budgetCode ? ` ${budgetCode}` : ''} berhasil.`,
+            )
           }}
-          onAdjusted={handleAdjustCompleted}
+          adjustBudget={(id, data) => runBudgetRequest(budgetDialog, () => api.budgets.adjust(id, data))}
         />
       )}
 
-      {periodRecapBudget && (
+      {budgetDialog?.action === 'recap' && (
         <DialogBudgetPeriodRecap
-          key={periodRecapBudget.id}
-          budget={periodRecapBudget}
-          onClose={() => setPeriodRecapBudget(null)}
+          key={dialogBudget.id}
+          budget={dialogBudget}
+          onClose={closeActiveBudgetDialog}
         />
       )}
 
-      <DrawerBudgetHistory
-        key={historyBudget?.id ?? 'budget-history-drawer'}
-        isOpen={isHistoryOpen}
-        budget={historyBudget}
-        budgetRows={budgets}
-        onClose={() => setIsHistoryOpen(false)}
-      />
+      {budgetDialog?.action === 'history' && (
+        <DrawerBudgetHistory
+          key={dialogBudget.id}
+          isOpen
+          budget={dialogBudget}
+          budgetRows={budgets}
+          onClose={closeActiveBudgetDialog}
+        />
+      )}
     </section>
 
   )

@@ -23,7 +23,7 @@ import {
 } from '@mui/material'
 
 import api from '../../../services/api.js'
-import { BudgetSelectField } from './BudgetFormFields.jsx'
+import { BudgetDialogHeader, BudgetSelectField } from './BudgetFormFields.jsx'
 import {
   budgetLabel,
   currentYear,
@@ -238,9 +238,7 @@ function DialogBudgetPeriodRecap({ budget, onClose }) {
         },
       }}
     >
-      <div className="dashboard-popup__header">
-        <h2 className="dashboard-popup__title" id={titleId}>Rekap Adjustment per Periode</h2>
-      </div>
+      <BudgetDialogHeader titleId={titleId} title="Rekap Adjustment per Periode" onClose={onClose} />
       <DialogContent sx={{ px: { xs: 2, sm: 2.5 }, py: { xs: 1.5, sm: 2 } }}>
         <Stack spacing={{ xs: 1.5, sm: 2 }}>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'flex-start' } }}>

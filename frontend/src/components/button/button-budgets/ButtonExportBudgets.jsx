@@ -1,12 +1,36 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
+import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
+import Menu from '@mui/material/Menu'
+import MenuItem from '@mui/material/MenuItem'
+import Typography from '@mui/material/Typography'
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined'
+import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded'
+import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
+import TableViewRoundedIcon from '@mui/icons-material/TableViewRounded'
 
 import api from '../../../services/api.js'
 
 const DATA_EXCHANGE_GROUP = 'budget'
 const DATA_EXCHANGE_OPTIONS = { sheet: 'Budgets' }
+const EXPORT_ALL = 'all'
+const EXPORT_PERIOD = 'period'
+
+const exportOptions = [
+  {
+    key: EXPORT_ALL,
+    label: 'Semua data budget',
+    description: 'Format Excel untuk impor ulang',
+    icon: TableViewRoundedIcon,
+  },
+  {
+    key: EXPORT_PERIOD,
+    label: 'Rekap semua periode',
+    description: 'Ringkasan bulanan dan mutasi',
+    icon: CalendarMonthRoundedIcon,
+  },
+]
 
 function getTimestamp() {
   const now = new Date()
@@ -30,18 +54,24 @@ function ButtonExportBudgets({
   children = 'Export',
   onClick,
   onExported,
+  onPeriodExported,
   onError,
+  departmentId,
   sx,
   disabled,
-  ...buttonProps
 }) {
+  const buttonId = useId()
+  const menuId = useId()
   const [isExporting, setIsExporting] = useState(false)
+  const [menuAnchor, setMenuAnchor] = useState(null)
   const busy = useRef(false)
+  const isMenuOpen = Boolean(menuAnchor)
 
-  const handleExport = async (event) => {
+  const runExport = async (key, event) => {
+    setMenuAnchor(null)
     onClick?.(event)
 
-    if (event.defaultPrevented || busy.current) {
+    if (event?.defaultPrevented || busy.current) {
       return
     }
 
@@ -49,9 +79,15 @@ function ButtonExportBudgets({
     setIsExporting(true)
 
     try {
-      const blob = await api.dataExchange.export(DATA_EXCHANGE_GROUP, DATA_EXCHANGE_OPTIONS)
-      downloadBlob(blob, `budget-export-${getTimestamp()}.xlsx`)
-      onExported?.()
+      if (key === EXPORT_PERIOD) {
+        const blob = await api.budgets.exportPeriod({ department_id: departmentId ?? undefined })
+        downloadBlob(blob, `budget-semua-periode-${getTimestamp()}.xlsx`)
+        onPeriodExported?.()
+      } else {
+        const blob = await api.dataExchange.export(DATA_EXCHANGE_GROUP, DATA_EXCHANGE_OPTIONS)
+        downloadBlob(blob, `budget-export-${getTimestamp()}.xlsx`)
+        onExported?.()
+      }
     } catch (error) {
       onError?.(error)
     } finally {
@@ -61,46 +97,144 @@ function ButtonExportBudgets({
   }
 
   return (
-    <Button
-      variant="outlined"
-      startIcon={
-        isExporting ? <CircularProgress size={16} color="inherit" /> : <FileDownloadOutlinedIcon />
-      }
-      onClick={handleExport}
-      disabled={disabled || isExporting}
-      aria-busy={isExporting}
-      sx={[
-        {
-          height: 44,
-          minWidth: 118,
-          px: 2.25,
-          borderRadius: '8px',
-          textTransform: 'none',
-          fontSize: '0.875rem',
-          fontWeight: 600,
-          whiteSpace: 'nowrap',
-          bgcolor: 'common.white',
-          color: 'var(--accent-teal-dark)',
-          borderColor: 'var(--accent-teal)',
-          transition: 'transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease',
-          '&:hover': {
-            bgcolor: 'rgba(42, 157, 143, 0.06)',
-            borderColor: 'var(--accent-teal-dark)',
-            transform: 'translateY(-1px)',
+    <>
+      <Button
+        id={buttonId}
+        variant="outlined"
+        disabled={disabled}
+        aria-disabled={isExporting || undefined}
+        aria-busy={isExporting}
+        aria-haspopup="menu"
+        aria-controls={isMenuOpen ? menuId : undefined}
+        aria-expanded={isMenuOpen}
+        onClick={(event) => {
+          if (!busy.current) {
+            setMenuAnchor(event.currentTarget)
+          }
+        }}
+        startIcon={isExporting ? <CircularProgress size={16} color="inherit" /> : <FileDownloadOutlinedIcon />}
+        endIcon={
+          isExporting ? null : (
+            <KeyboardArrowDownRoundedIcon
+              sx={{ transition: 'transform 0.2s ease', transform: isMenuOpen ? 'rotate(180deg)' : 'none' }}
+            />
+          )
+        }
+        sx={[
+          {
+            height: 44,
+            minWidth: 118,
+            px: 2.25,
+            borderRadius: '8px',
+            textTransform: 'none',
+            fontSize: '0.875rem',
+            fontWeight: 600,
+            whiteSpace: 'nowrap',
+            bgcolor: isMenuOpen ? 'rgba(42, 157, 143, 0.06)' : 'common.white',
+            color: 'var(--accent-teal-dark)',
+            borderColor: isMenuOpen ? 'var(--accent-teal-dark)' : 'var(--accent-teal)',
+            transition: 'transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease',
+            '& .MuiButton-endIcon': { ml: 0.5, mr: -0.75 },
+            '&:hover': {
+              bgcolor: 'rgba(42, 157, 143, 0.06)',
+              borderColor: 'var(--accent-teal-dark)',
+              transform: 'translateY(-1px)',
+            },
+            '&:active': {
+              transform: 'translateY(0)',
+            },
+            '&:focus-visible': {
+              boxShadow: '0 0 0 4px rgba(42, 157, 143, 0.18)',
+            },
+            '&[aria-disabled="true"]': {
+              bgcolor: 'common.white',
+              color: 'text.secondary',
+              borderColor: 'divider',
+              cursor: 'default',
+              transform: 'none',
+            },
           },
-          '&:active': {
-            transform: 'translateY(0)',
+          ...(Array.isArray(sx) ? sx : [sx]),
+        ]}
+      >
+        {isExporting ? 'Mengunduh…' : children}
+      </Button>
+
+      <Menu
+        anchorEl={menuAnchor}
+        open={isMenuOpen}
+        onClose={() => setMenuAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{
+          // MUI positions the menu using the button's already-scaled viewport coordinates.
+          root: { sx: { zoom: 'calc(1 / var(--app-zoom-scale, 1))' } },
+          list: {
+            id: menuId,
+            'aria-labelledby': buttonId,
+            sx: {
+              py: 0.5,
+              '& .MuiMenuItem-root + .MuiMenuItem-root': { borderTop: '1px solid', borderColor: 'divider' },
+            },
           },
-          '&:focus-visible': {
-            boxShadow: '0 0 0 4px rgba(42, 157, 143, 0.18)',
+          paper: {
+            elevation: 0,
+            sx: {
+              mt: 0.75,
+              width: 280,
+              maxWidth: 'calc(100% - 32px)',
+              borderRadius: '8px',
+              border: '1px solid',
+              borderColor: 'divider',
+              boxShadow: '0 6px 18px rgba(26, 42, 87, 0.12)',
+            },
           },
-        },
-        ...(Array.isArray(sx) ? sx : [sx]),
-      ]}
-      {...buttonProps}
-    >
-      {isExporting ? 'Mengunduh…' : children}
-    </Button>
+        }}
+      >
+        {exportOptions.map(({ key, label, description, icon: Icon }) => (
+          <MenuItem
+            key={key}
+            onClick={(event) => runExport(key, event)}
+            disableRipple
+            sx={{
+              gap: 1.5,
+              minHeight: 60,
+              px: 1.75,
+              py: 1,
+              whiteSpace: 'normal',
+              fontFamily: 'inherit',
+              '&:hover, &.Mui-focusVisible': { bgcolor: 'rgba(42, 157, 143, 0.08)' },
+              '&.Mui-focusVisible': {
+                outline: '2px solid var(--accent-teal-dark)',
+                outlineOffset: '-2px',
+              },
+            }}
+          >
+            <Icon sx={{ fontSize: 20, flexShrink: 0, color: 'text.secondary' }} />
+            <Box component="span" sx={{ display: 'grid', gap: 0.25 }}>
+              <Typography
+                component="span"
+                sx={{
+                  fontFamily: 'inherit',
+                  fontSize: '0.875rem',
+                  fontWeight: 700,
+                  lineHeight: 1.4,
+                  color: 'var(--primary-blue)',
+                }}
+              >
+                {label}
+              </Typography>
+              <Typography
+                component="span"
+                sx={{ fontFamily: 'inherit', fontSize: '0.75rem', lineHeight: 1.4, color: 'text.secondary' }}
+              >
+                {description}
+              </Typography>
+            </Box>
+          </MenuItem>
+        ))}
+      </Menu>
+    </>
   )
 }
 

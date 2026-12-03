@@ -17,6 +17,7 @@ import {
 
 import api from '../../../services/api.js'
 import ZoomAwarePopper from '../dialog-frp/tabs-create-frp/ZoomAwarePopper.jsx'
+import { BudgetDialogHeader } from './BudgetFormFields.jsx'
 import {
   budgetLabel,
   formatBalance,
@@ -125,7 +126,7 @@ async function loadDestinations(source, signal) {
   return destinations
 }
 
-function DialogTransferBudget({ source: initialSource, onClose, onTransferred }) {
+function DialogTransferBudget({ source: initialSource, onClose, onTransferred, transferBudget = api.budgets.transfer }) {
   const titleId = useId()
   const submitting = useRef(false)
   // Baris tabel bisa basi (FRP/RP, adjustment, atau user lain mengubah saldo); ambil saldo terbaru.
@@ -183,12 +184,6 @@ function DialogTransferBudget({ source: initialSource, onClose, onTransferred })
   const amountError = fieldErrors.amount || (exceedsBalance ? insufficientBalanceText : '')
   const canPreview = destination && amount && amount.cents >= minimumBudgetMovementCents && !exceedsBalance
 
-  const handleClose = () => {
-    if (!submitting.current) {
-      onClose()
-    }
-  }
-
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (submitting.current || isLoading || options.length === 0) {
@@ -223,7 +218,7 @@ function DialogTransferBudget({ source: initialSource, onClose, onTransferred })
     submitting.current = true
     setIsSubmitting(true)
     try {
-      await api.budgets.transfer({
+      await transferBudget({
         source_budget_id: source.id,
         destination_budget_id: destination.id,
         amount: amount.value,
@@ -244,7 +239,8 @@ function DialogTransferBudget({ source: initialSource, onClose, onTransferred })
       setIsSubmitting(false)
     }
 
-    onTransferred()
+    onClose()
+    onTransferred?.()
   }
 
   return (
@@ -253,7 +249,7 @@ function DialogTransferBudget({ source: initialSource, onClose, onTransferred })
       fullWidth
       maxWidth="sm"
       aria-labelledby={titleId}
-      onClose={handleClose}
+      onClose={onClose}
       slotProps={{
         paper: {
           component: 'form',
@@ -268,9 +264,12 @@ function DialogTransferBudget({ source: initialSource, onClose, onTransferred })
         },
       }}
     >
-      <div className="dashboard-popup__header">
-        <h2 className="dashboard-popup__title" id={titleId}>Transfer Budget</h2>
-      </div>
+      <BudgetDialogHeader
+        titleId={titleId}
+        title="Transfer Budget"
+        onClose={onClose}
+        focusClose={isSubmitting}
+      />
       <DialogContent sx={{ px: { xs: 2, sm: 2.5 }, py: { xs: 1.5, sm: 2 } }}>
         <Stack spacing={{ xs: 1.5, sm: 2 }}>
           <Box sx={{ px: 1.75, py: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
@@ -406,8 +405,7 @@ function DialogTransferBudget({ source: initialSource, onClose, onTransferred })
         <Button
           type="button"
           variant="outlined"
-          onClick={handleClose}
-          disabled={isSubmitting}
+          onClick={onClose}
           sx={{
             bgcolor: 'common.white',
             color: 'var(--primary-blue)',
@@ -418,7 +416,7 @@ function DialogTransferBudget({ source: initialSource, onClose, onTransferred })
             },
           }}
         >
-          Batal
+          {isSubmitting ? 'Tutup' : 'Batal'}
         </Button>
         <Button
           type="submit"

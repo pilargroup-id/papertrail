@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import {
   Alert,
   Autocomplete,
@@ -10,6 +10,7 @@ import {
   TextField,
 } from '@mui/material'
 
+import { XClose } from '../../layoute/TemplateIcons.jsx'
 import {
   autocompleteSlotProps,
   autocompleteSlots,
@@ -101,12 +102,44 @@ export function BudgetFieldFull({ children }) {
   return <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>{children}</Box>
 }
 
+export function BudgetDialogHeader({ titleId, title, eyebrow, onClose, focusClose = false }) {
+  const closeButtonRef = useRef(null)
+
+  useEffect(() => {
+    if (focusClose) {
+      closeButtonRef.current?.focus()
+    }
+  }, [focusClose])
+
+  return (
+    <div className="dashboard-popup__header">
+      <div>
+        {eyebrow ? <p className="dashboard-popup__eyebrow">{eyebrow}</p> : null}
+        <h2 className="dashboard-popup__title" id={titleId}>{title}</h2>
+      </div>
+      {onClose && (
+        <button
+          ref={closeButtonRef}
+          type="button"
+          className="dashboard-popup__close"
+          aria-label="Tutup dialog"
+          onClick={onClose}
+          style={{ flexShrink: 0 }}
+        >
+          <XClose size={20} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function BudgetFormDialog({
   eyebrow,
   title,
   onClose,
   onSubmit,
   isSubmitting = false,
+  allowCloseWhileSubmitting = false,
   submitDisabled = false,
   submitLabel,
   submittingLabel,
@@ -115,9 +148,10 @@ export function BudgetFormDialog({
 }) {
   const titleId = useId()
   const visibleErrors = errors.filter(Boolean)
+  const closeDisabled = isSubmitting && !allowCloseWhileSubmitting
 
   const handleClose = () => {
-    if (!isSubmitting) {
+    if (!closeDisabled) {
       onClose?.()
     }
   }
@@ -143,14 +177,13 @@ export function BudgetFormDialog({
         },
       }}
     >
-      <div className="dashboard-popup__header">
-        <div>
-          {eyebrow ? <p className="dashboard-popup__eyebrow">{eyebrow}</p> : null}
-          <h2 className="dashboard-popup__title" id={titleId}>
-            {title}
-          </h2>
-        </div>
-      </div>
+      <BudgetDialogHeader
+        titleId={titleId}
+        title={title}
+        eyebrow={eyebrow}
+        onClose={allowCloseWhileSubmitting ? handleClose : undefined}
+        focusClose={isSubmitting && allowCloseWhileSubmitting}
+      />
 
       <DialogContent sx={{ px: { xs: 2, sm: 2.5 }, pt: { xs: 2, sm: 2.5 }, pb: { xs: 2, sm: 2.5 } }}>
         {/* Spacer so the first floating label is not clipped by DialogContent's overflow. */}
@@ -183,7 +216,7 @@ export function BudgetFormDialog({
           type="button"
           variant="outlined"
           onClick={handleClose}
-          disabled={isSubmitting}
+          disabled={closeDisabled}
           sx={{
             bgcolor: 'common.white',
             color: 'var(--primary-blue)',
@@ -194,7 +227,7 @@ export function BudgetFormDialog({
             },
           }}
         >
-          Batal
+          {isSubmitting && allowCloseWhileSubmitting ? 'Tutup' : 'Batal'}
         </Button>
         <Button
           type="submit"

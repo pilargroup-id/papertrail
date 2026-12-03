@@ -17,7 +17,7 @@ import {
 } from '@mui/material'
 
 import api from '../../../services/api.js'
-import { BudgetFieldGrid, BudgetSelectField } from './BudgetFormFields.jsx'
+import { BudgetDialogHeader, BudgetFieldGrid, BudgetSelectField } from './BudgetFormFields.jsx'
 import {
   budgetLabel,
   findOption,
@@ -121,7 +121,7 @@ function AdjustmentPreview({ amountCents, remainingCents, deltaCents }) {
   )
 }
 
-function DialogAdjustBudget({ budget: initialBudget, onClose, onAdjusted }) {
+function DialogAdjustBudget({ budget: initialBudget, onClose, onAdjusted, adjustBudget = api.budgets.adjust }) {
   const titleId = useId()
   const submitting = useRef(false)
   // Baris tabel bisa basi (FRP/RP, transfer, atau user lain mengubah saldo); ambil saldo terbaru.
@@ -165,12 +165,6 @@ function DialogAdjustBudget({ budget: initialBudget, onClose, onAdjusted }) {
   const canPreview = amount && amount.cents >= minimumBudgetMovementCents && !exceedsBalance
   const deltaCents = canPreview ? (isDecrease ? -amount.cents : amount.cents) : null
 
-  const handleClose = () => {
-    if (!submitting.current) {
-      onClose()
-    }
-  }
-
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (submitting.current) {
@@ -208,7 +202,7 @@ function DialogAdjustBudget({ budget: initialBudget, onClose, onAdjusted }) {
     submitting.current = true
     setIsSubmitting(true)
     try {
-      await api.budgets.adjust(budget.id, {
+      await adjustBudget(budget.id, {
         operation,
         amount: amount.value,
         reason,
@@ -230,6 +224,7 @@ function DialogAdjustBudget({ budget: initialBudget, onClose, onAdjusted }) {
       setIsSubmitting(false)
     }
 
+    onClose()
     onAdjusted?.({
       operation,
       amount: amount.value,
@@ -244,7 +239,7 @@ function DialogAdjustBudget({ budget: initialBudget, onClose, onAdjusted }) {
       fullWidth
       maxWidth="sm"
       aria-labelledby={titleId}
-      onClose={handleClose}
+      onClose={onClose}
       slotProps={{
         paper: {
           component: 'form',
@@ -259,9 +254,12 @@ function DialogAdjustBudget({ budget: initialBudget, onClose, onAdjusted }) {
         },
       }}
     >
-      <div className="dashboard-popup__header">
-        <h2 className="dashboard-popup__title" id={titleId}>Adjustment Budget</h2>
-      </div>
+      <BudgetDialogHeader
+        titleId={titleId}
+        title="Adjustment Budget"
+        onClose={onClose}
+        focusClose={isSubmitting}
+      />
       <DialogContent sx={{ px: { xs: 2, sm: 2.5 }, py: { xs: 1.5, sm: 2 } }}>
         <Stack spacing={{ xs: 1.5, sm: 2 }}>
           <Box sx={{ px: 1.75, py: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
@@ -413,8 +411,7 @@ function DialogAdjustBudget({ budget: initialBudget, onClose, onAdjusted }) {
         <Button
           type="button"
           variant="outlined"
-          onClick={handleClose}
-          disabled={isSubmitting}
+          onClick={onClose}
           sx={{
             bgcolor: 'common.white',
             color: 'var(--primary-blue)',
@@ -425,7 +422,7 @@ function DialogAdjustBudget({ budget: initialBudget, onClose, onAdjusted }) {
             },
           }}
         >
-          Batal
+          {isSubmitting ? 'Tutup' : 'Batal'}
         </Button>
         <Button
           type="submit"

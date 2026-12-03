@@ -5,7 +5,6 @@ import {
   ChevronDown,
   Menu01,
   RefreshCw05,
-  SearchMd,
   XClose,
 } from '../../components/layoute/TemplateIcons.jsx'
 import MobileButtonFilterFrp from '../mobile-button/frp/MobileButtonFilterFrp.jsx'
@@ -27,16 +26,12 @@ function HeaderMobile({
   onMenuToggle,
   notificationProps,
   onRefresh,
-  searchProps,
   showMenuButton = false,
   departmentFilterProps,
-  headerTabs,
 }) {
-  const hasSearch = Boolean(searchProps)
+  // Search tidak ditampilkan di header mobile; tiap halaman (FRP, RP, Convert,
+  // Logs, dst.) sudah merender search sendiri di konten agar header konsisten.
   const hasNotification = Boolean(notificationProps)
-  // Halaman dengan header tabs (FRP/RP) sudah punya search sendiri di konten,
-  // jadi baris kedua header disembunyikan agar header mobile tetap pendek.
-  const hasHeaderTabs = Array.isArray(headerTabs?.tabs) && headerTabs.tabs.length > 0
   const [isNotificationModalOpen, setIsNotificationModalOpen] = useState(false)
   const [isDepartmentDropdownOpen, setIsDepartmentDropdownOpen] = useState(false)
   const [departmentDropdownStyle, setDepartmentDropdownStyle] = useState(null)
@@ -302,25 +297,6 @@ function HeaderMobile({
           ) : null}
         </div>
 
-        {!hasHeaderTabs && hasSearch ? (
-          <div className="mobile-header-search-row">
-            <label
-              className="header-search header-search--compact mobile-header-search"
-              aria-label={searchProps.ariaLabel ?? 'Search'}
-            >
-              <SearchMd size={16} className="header-search__icon header-search__icon--compact" />
-              <input
-                type="search"
-                className="header-search__input header-search__input--compact"
-                value={searchProps.value ?? ''}
-                placeholder={searchProps.placeholder ?? 'Search...'}
-                onChange={searchProps.onChange}
-                aria-label={searchProps.ariaLabel ?? 'Search'}
-                autoComplete="off"
-              />
-            </label>
-          </div>
-        ) : null}
       </div>
 
       {hasNotification && isNotificationModalOpen ? (

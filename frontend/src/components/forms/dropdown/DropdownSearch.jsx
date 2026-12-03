@@ -225,7 +225,7 @@ function DropdownSearch({
                   })
                 ) : (
                   <div className="form-dropdown__empty">{emptyMessage}</div>
-                )}
+                )}  
               </div>
             </div>,
             document.body,

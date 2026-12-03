@@ -12,7 +12,7 @@ import {
   MDBDropdownItem,
 } from 'mdb-react-ui-kit'
 import DialogSwitchDepartment from '../Dialog/DialogSwitchDepartment.jsx'
-import { Bell04, ChevronDown, SearchMd } from './TemplateIcons.jsx'
+import { Bell04, ChevronDown, LogOutLeft01, SearchMd } from './TemplateIcons.jsx'
 import {
   defaultNavigationPath,
   implementedNavigationPaths,
@@ -66,7 +66,7 @@ function Header({
   )
   const companyOptions = getSwitchOptions(currentUser?.companies, (company) => company.id, (company) => company.name)
   const canSwitchDepartment = departmentOptions.length > 1 || companyOptions.length > 1
-  const profileMenuItem = secondaryNavigationItems[0]
+  const backMenuItem = secondaryNavigationItems.find((item) => item.id === 'back-pilargroup')
   const visibleItems = primaryNavigationItems.filter((item) =>
     isNavigationItemVisible(item, userRole, currentUser),
   )
@@ -77,6 +77,16 @@ function Header({
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase())
     .join('') || 'U'
+  const profileTitle = [profileName, userDepartment].filter(Boolean).join(' / ')
+  const profileContent = (
+    <>
+      <span className="app-navbar__avatar">{profileInitials}</span>
+      <span className="app-navbar__profile-details">
+        <strong>{profileName}</strong>
+        {userDepartment ? <small>{userDepartment}</small> : null}
+      </span>
+    </>
+  )
 
   const navigate = (item) => {
     if (item.external) return window.location.assign(item.href)
@@ -209,33 +219,46 @@ function Header({
             <SearchMd size={18} />
           </button>
 
-          <MDBDropdown animation={false} options={dropdownOptions}>
-            <MDBDropdownToggle
-              tag="button"
-              type="button"
-              className="app-navbar__profile"
-              aria-label={`Menu akun ${profileName}`}
-              aria-controls="app-navbar-profile-menu"
-              title={[profileName, userDepartment].filter(Boolean).join(' / ')}
+          {canSwitchDepartment ? (
+            <div className="app-navbar__profile-wrap">
+              <MDBDropdown animation={false} options={dropdownOptions}>
+                <MDBDropdownToggle
+                  tag="button"
+                  type="button"
+                  className="app-navbar__profile"
+                  aria-label={`Menu akun ${profileName}`}
+                  aria-controls="app-navbar-profile-menu"
+                  title={profileTitle}
+                >
+                  {profileContent}
+                  <ChevronDown className="app-navbar__chevron" size={13} />
+                </MDBDropdownToggle>
+                <MDBDropdownMenu id="app-navbar-profile-menu" className="app-navbar__profile-menu" aria-label="Akun">
+                  <MDBDropdownItem link childTag="button" onClick={() => setIsDepartmentSwitchOpen(true)}>
+                    <span>Switch Department</span>
+                  </MDBDropdownItem>
+                </MDBDropdownMenu>
+              </MDBDropdown>
+            </div>
+          ) : (
+            <div className="app-navbar__profile-wrap">
+              <div className="app-navbar__profile app-navbar__profile--static" title={profileTitle}>
+                {profileContent}
+              </div>
+            </div>
+          )}
+
+          {backMenuItem ? (
+            <a
+              href={backMenuItem.href}
+              className="app-navbar__back-btn"
+              aria-label={backMenuItem.label}
+              title={backMenuItem.label}
             >
-              <span className="app-navbar__avatar">{profileInitials}</span>
-              <span className="app-navbar__profile-details">
-                <strong>{profileName}</strong>
-                {userDepartment ? <small>{userDepartment}</small> : null}
-              </span>
-              <ChevronDown className="app-navbar__chevron" size={13} />
-            </MDBDropdownToggle>
-            <MDBDropdownMenu id="app-navbar-profile-menu" className="app-navbar__profile-menu" aria-label="Akun">
-              {[
-                canSwitchDepartment && <MDBDropdownItem key="switch-department" link childTag="button" onClick={() => setIsDepartmentSwitchOpen(true)}>
-                  <span>Switch Department</span>
-                </MDBDropdownItem>,
-                <MDBDropdownItem key={profileMenuItem.id} link childTag="button" onClick={() => window.location.assign(profileMenuItem.href)}>
-                  <span>{profileMenuItem.label}</span>
-                </MDBDropdownItem>,
-              ].filter(Boolean)}
-            </MDBDropdownMenu>
-          </MDBDropdown>
+              <LogOutLeft01 size={16} />
+              <span className="app-navbar__back-label">{backMenuItem.label}</span>
+            </a>
+          ) : null}
         </div>
         {canSwitchDepartment && isDepartmentSwitchOpen ? (
           <DialogSwitchDepartment

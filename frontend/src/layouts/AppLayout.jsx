@@ -194,7 +194,6 @@ function AppLayout({
               { label: 'Papertrail', href: '#' },
               { label: resolvedPageTitle, href: '#', active: true },
             ]}
-            searchProps={searchProps}
             notificationProps={{
               ariaLabel: 'Filter',
               modalTitle: 'Filter',

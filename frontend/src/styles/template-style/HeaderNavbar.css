@@ -259,11 +259,42 @@
   color: var(--app-navbar-text-strong);
 }
 
-.app-navbar__actions > .dropdown {
+.app-navbar__actions > .app-navbar__profile-wrap {
   min-width: 0;
   margin-left: 12px;
   padding-left: 16px;
   border-left: 1px solid var(--app-navbar-border);
+}
+
+.app-navbar .app-navbar__back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  height: 36px;
+  margin-left: 12px;
+  padding: 0 14px 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--app-navbar-text-strong);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.app-navbar .app-navbar__back-btn:hover {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--app-navbar-text-strong);
+}
+
+.app-navbar .app-navbar__back-btn:focus-visible {
+  outline: 2px solid var(--app-navbar-text-strong);
+  outline-offset: 2px;
 }
 
 .app-navbar .app-navbar__profile {
@@ -283,6 +314,12 @@
 .app-navbar .app-navbar__profile:hover,
 .app-navbar .app-navbar__profile[aria-expanded='true'] {
   background: var(--app-navbar-hover-bg);
+}
+
+.app-navbar .app-navbar__profile--static,
+.app-navbar .app-navbar__profile--static:hover {
+  background: transparent;
+  cursor: default;
 }
 
 .app-navbar__avatar {
@@ -372,6 +409,19 @@
   }
 }
 
+@container app-header (max-width: 639px) {
+  .app-navbar .app-navbar__back-btn {
+    width: 36px;
+    margin-left: 8px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .app-navbar__back-label {
+    display: none;
+  }
+}
+
 @container app-header (max-width: 479px) {
   .app-navbar__container {
     padding-right: 12px;
@@ -382,7 +432,7 @@
     display: none;
   }
 
-  .app-navbar__actions > .dropdown {
+  .app-navbar__actions > .app-navbar__profile-wrap {
     margin-left: 4px;
     padding-left: 8px;
   }

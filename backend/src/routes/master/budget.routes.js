@@ -9,6 +9,7 @@ router.get(
   BudgetController.index
 );
 
+router.get('/export-period',requireModulePermission('MASTER_BUDGET','view'),BudgetController.exportPeriod);
 router.get('/transactions',requireModulePermission('MASTER_BUDGET','view'),BudgetController.transactions);
 router.get('/:id/transactions',requireModulePermission('MASTER_BUDGET','view'),BudgetController.budgetTransactions);
 router.post('/transfer',requireModulePermission('MASTER_BUDGET','update'),BudgetController.transfer);

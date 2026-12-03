@@ -694,6 +694,9 @@ const api = {
       api.get('/master/budgets/transactions', { ...options, params }),
     budgetTransactions: (id, params, options) =>
       api.get(`/master/budgets/${id}/transactions`, { ...options, params }),
+    // Laporan Excel per periode (bulan). Server mencatat setiap export ke activity log.
+    exportPeriod: (params, options) =>
+      api.get('/master/budgets/export-period', { ...options, params, responseType: 'blob' }),
   },
   budgetAccessRules: createResource('/master/budget-access-rules'),
 

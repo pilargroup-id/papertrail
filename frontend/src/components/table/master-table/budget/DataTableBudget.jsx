@@ -263,6 +263,7 @@ function DataTableBudgetType({
   getRowId = (budgets, index) => budgets?.id ?? index,
   tableLabel = 'Budget table',
   emptyMessage = 'Belum ada data.',
+  isActionPending,
   isStatusUpdating,
   onEdit,
   onTransfer,
@@ -330,6 +331,7 @@ function DataTableBudgetType({
           key: 'edit',
           label: 'Edit',
           buttonComponent: EditActionButton,
+          disabled: (budget) => isActionPending?.('edit', budget),
           onClick: onEdit,
         }
       : null,
@@ -341,7 +343,8 @@ function DataTableBudgetType({
           buttonComponent: LabeledActionButton,
           mobileButtonComponent: MobileLabeledActionButton,
           hidden: (budget) => !getIsBanksActive(budget),
-          disabled: (budget) => !budget?.id || !(Number(budget.budget_remaining) > 0),
+          disabled: (budget) =>
+            !budget?.id || !(Number(budget.budget_remaining) > 0) || isActionPending?.('transfer', budget),
           onClick: onTransfer,
         }
       : null,
@@ -353,7 +356,7 @@ function DataTableBudgetType({
           buttonComponent: LabeledActionButton,
           mobileButtonComponent: MobileLabeledActionButton,
           hidden: (budget) => !getIsBanksActive(budget),
-          disabled: (budget) => !budget?.id,
+          disabled: (budget) => !budget?.id || isActionPending?.('adjust', budget),
           onClick: onAdjust,
         }
       : null,
