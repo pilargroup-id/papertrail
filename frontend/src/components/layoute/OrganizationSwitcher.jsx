@@ -6,20 +6,17 @@ import {
   Alert,
   Box,
   Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   FormControlLabel,
   IconButton,
+  Popover,
   Radio,
   RadioGroup,
   Typography,
 } from '@mui/material'
-import { ChevronDown, XClose } from '../layoute/TemplateIcons.jsx'
+import { ChevronDown, XClose } from './TemplateIcons.jsx'
 
 const papertrailHeaderColor = '#344968'
-const sectionPadding = { xs: 2, sm: 3 }
+const sectionPadding = 2
 const fieldBorderColor = '#cbd5e1'
 const actionButtonSx = {
   minHeight: 42,
@@ -75,7 +72,7 @@ function OrganizationAccordion({ id, label, placeholder, options, value, disable
           {selectedLabel ?? placeholder}
         </Typography>
       </AccordionSummary>
-      <AccordionDetails id={`${id}-content`} sx={{ p: 0, borderTop: '1px solid #e2e8f0' }}>
+      <AccordionDetails sx={{ p: 0, borderTop: '1px solid #e2e8f0' }}>
         <RadioGroup
           aria-labelledby={`${id}-header`}
           name={id}
@@ -112,7 +109,17 @@ function getInitialSelection(options, activeId) {
   return options.length > 1 && options.some((option) => option.id === id) ? id : ''
 }
 
-function DialogSwitchDepartment({ departmentOptions, companyOptions, activeDepartmentId, activeCompanyId, onClose, onSwitch }) {
+function OrganizationSwitcher({
+  id,
+  anchorEl,
+  title,
+  departmentOptions,
+  companyOptions,
+  activeDepartmentId,
+  activeCompanyId,
+  onClose,
+  onSwitch,
+}) {
   const initialDepartmentId = getInitialSelection(departmentOptions, activeDepartmentId)
   const initialCompanyId = getInitialSelection(companyOptions, activeCompanyId)
   const [departmentId, setDepartmentId] = useState(initialDepartmentId)
@@ -139,24 +146,28 @@ function DialogSwitchDepartment({ departmentOptions, companyOptions, activeDepar
   }
 
   return (
-    <Dialog
+    <Popover
       open
+      anchorEl={anchorEl}
+      anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+      transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       onClose={isSwitching ? undefined : onClose}
-      fullWidth
-      maxWidth="xs"
-      aria-labelledby="switch-department-title"
       slotProps={{
         paper: {
+          id,
+          role: 'dialog',
+          'aria-labelledby': `${id}-title`,
           sx: {
-            borderRadius: '10px',
-            m: { xs: 2, sm: 4 },
-            width: { xs: 'calc(100% - 32px)', sm: 'calc(100% - 64px)' },
-            maxHeight: { xs: 'calc(100% - 32px)', sm: 'calc(100% - 64px)' },
+            mt: 0.75,
+            width: 'min(360px, calc(100vw - 32px))',
+            borderRadius: '8px',
+            border: '1px solid #dfe4ed',
+            boxShadow: '0 8px 24px rgba(14, 27, 61, 0.14)',
           },
         },
       }}
     >
-      <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <Box component="form" onSubmit={handleSubmit} aria-busy={isSwitching}>
         <Box
           sx={{
             display: 'flex',
@@ -170,11 +181,11 @@ function DialogSwitchDepartment({ departmentOptions, companyOptions, activeDepar
             color: '#fff',
           }}
         >
-          <DialogTitle id="switch-department-title" sx={{ p: 0, fontSize: '1.0625rem', fontWeight: 700, lineHeight: 1.3 }}>
-            Switch Department
-          </DialogTitle>
+          <Typography component="h2" id={`${id}-title`} sx={{ fontSize: '1rem', fontWeight: 700, lineHeight: 1.3 }}>
+            {title}
+          </Typography>
           <IconButton
-            aria-label="Tutup dialog"
+            aria-label="Tutup pemilih organisasi"
             onClick={onClose}
             disabled={isSwitching}
             sx={{
@@ -190,10 +201,10 @@ function DialogSwitchDepartment({ departmentOptions, companyOptions, activeDepar
             <XClose size={20} />
           </IconButton>
         </Box>
-        <DialogContent sx={{ display: 'grid', alignContent: 'start', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1.5, px: sectionPadding, py: 3 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1.5, p: sectionPadding }}>
           {companyOptions.length > 1 ? (
             <OrganizationAccordion
-              id="switch-department-company"
+              id={`${id}-company`}
               label="Perusahaan"
               placeholder="Pilih perusahaan"
               options={companyOptions}
@@ -206,7 +217,7 @@ function DialogSwitchDepartment({ departmentOptions, companyOptions, activeDepar
           ) : null}
           {departmentOptions.length > 1 ? (
             <OrganizationAccordion
-              id="switch-department-department"
+              id={`${id}-department`}
               label="Departemen"
               placeholder="Pilih departemen"
               options={departmentOptions}
@@ -218,12 +229,11 @@ function DialogSwitchDepartment({ departmentOptions, companyOptions, activeDepar
             />
           ) : null}
           {error ? <Alert severity="error">{error}</Alert> : null}
-        </DialogContent>
-        <DialogActions
-          disableSpacing
+        </Box>
+        <Box
           sx={{
-            display: { xs: 'grid', sm: 'flex' },
-            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            display: 'flex',
+            justifyContent: 'flex-end',
             gap: 1,
             px: sectionPadding,
             py: 2,
@@ -259,10 +269,10 @@ function DialogSwitchDepartment({ departmentOptions, companyOptions, activeDepar
           >
             {isSwitching ? 'Menerapkan…' : 'Terapkan'}
           </Button>
-        </DialogActions>
+        </Box>
       </Box>
-    </Dialog>
+    </Popover>
   )
 }
 
-export default DialogSwitchDepartment
+export default OrganizationSwitcher

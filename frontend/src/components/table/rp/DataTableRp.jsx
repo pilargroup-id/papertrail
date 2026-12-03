@@ -62,6 +62,24 @@ function formatDateTime(value) {
   }).format(date)
 }
 
+function formatDate(value) {
+  if (!value) {
+    return '-'
+  }
+
+  // Nilai DATE murni (YYYY-MM-DD) diparse sebagai tanggal lokal agar tidak bergeser zona waktu.
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value))
+  const date = dateOnlyMatch
+    ? new Date(Number(dateOnlyMatch[1]), Number(dateOnlyMatch[2]) - 1, Number(dateOnlyMatch[3]))
+    : new Date(value)
+
+  if (Number.isNaN(date.getTime())) {
+    return value
+  }
+
+  return new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(date)
+}
+
 function formatRupiah(value) {
   const numberValue = Number(value)
 
@@ -356,6 +374,17 @@ const columnsDataTableRp = [{
     sortAccessor: getFrpStatusLabel,
     align: 'center',
     minWidth: 120,
+  },
+  {
+    key: 'dateRequired',
+    header: 'Tanggal Dibutuhkan',
+    accessor: 'date_required',
+    format: formatDate,
+    nowrap: true,
+    sortAccessor: 'date_required',
+    sortType: 'date',
+    align: 'right',
+    minWidth: 150,
   },
   {
     key: 'updatedAt',

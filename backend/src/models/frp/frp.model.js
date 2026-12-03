@@ -257,6 +257,11 @@ async function listFrpRequests(conn, query = {}, user = {}) {
         fr.created_at,
         fr.updated_at,
         (
+          SELECT rr_source.created_at
+          FROM rp_requests rr_source
+          WHERE rr_source.id = fr.source_rp_request_id
+        ) AS source_rp_created_at,
+        (
           SELECT MIN(mb_approval.department_id)
           FROM frp_request_items fri_approval
           INNER JOIN master_budgets mb_approval

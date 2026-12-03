@@ -4,6 +4,7 @@ import Button from '@mui/material/Button'
 import Drawer from '@mui/material/Drawer'
 import IconButton from '@mui/material/IconButton'
 import Stack from '@mui/material/Stack'
+import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { useEffect, useState } from 'react'
 
@@ -26,7 +27,7 @@ const editInitialFormValues = () => ({
   destination_department_id: '',
   pic_name: '',
   items: [],
-  notes: 'Update RP',
+  notes: '',
 })
 
 const initialRequesterInfo = {
@@ -240,7 +241,8 @@ function mapRpToFormValues(rp) {
     ),
     pic_name: getFirstValue(rp, ['pic_name', 'picName'], ''),
     items: mapRpItemsToFormItems(getRpItems(rp)),
-    notes: getFirstValue(rp, ['notes'], 'Update RP'),
+    // Notes check diisi oleh checker, bukan disalin dari notes RP.
+    notes: '',
   }
 }
 
@@ -784,6 +786,23 @@ function DialogCheckDataRp({
             isBudgetReadOnly
             canManageItems={false}
           />
+
+          <Box component="section" sx={{ mt: 3 }}>
+            <TextField
+              fullWidth
+              size="small"
+              multiline
+              minRows={3}
+              label="Notes (opsional)"
+              placeholder="Checked by destination checker"
+              value={formValues.notes}
+              disabled={isFormDisabled}
+              error={Boolean(fieldErrors.notes)}
+              helperText={fieldErrors.notes}
+              onChange={(event) => updateValue('notes', event.target.value)}
+              slotProps={{ htmlInput: { maxLength: 1000 } }}
+            />
+          </Box>
         </Box>
 
         <Box sx={{ flexShrink: 0, borderTop: '1px solid', borderColor: 'divider' }}>

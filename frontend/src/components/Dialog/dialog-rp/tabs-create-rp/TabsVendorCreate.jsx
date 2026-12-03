@@ -249,7 +249,7 @@ function TabsVendorCreate({
           fullWidth
           size="small"
           required={!isProcessReadOnly}
-          label="Tanggal RP"
+          label="Tanggal Dibutuhkan"
           type="date"
           value={formValues.date_required}
           disabled={isFormDisabled}

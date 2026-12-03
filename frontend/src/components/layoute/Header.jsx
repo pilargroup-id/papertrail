@@ -11,7 +11,7 @@ import {
   MDBDropdownMenu,
   MDBDropdownItem,
 } from 'mdb-react-ui-kit'
-import DialogSwitchDepartment from '../Dialog/DialogSwitchDepartment.jsx'
+import OrganizationSwitcher from './OrganizationSwitcher.jsx'
 import { Bell04, ChevronDown, LogOutLeft01, SearchMd } from './TemplateIcons.jsx'
 import {
   defaultNavigationPath,
@@ -26,6 +26,7 @@ import '../../styles/template-style/TemplateComponents.css'
 import '../../styles/template-style/HeaderNavbar.css'
 
 const normalizePath = (path = '') => path.replace(/\/+$/, '').toLowerCase()
+const organizationSwitcherId = 'app-navbar-organization-switcher'
 const dropdownOptions = {
   modifiers: [
     { name: 'offset', options: { offset: [0, 8] } },
@@ -45,6 +46,8 @@ function getSwitchOptions(items = [], getId, getLabel) {
   return [...options.values()]
 }
 
+const getDepartmentId = (department) => department.class_department_id ?? department.id ?? department.department_id
+
 function Header({
   activePath = '/dashboard',
   userName = '',
@@ -53,11 +56,11 @@ function Header({
   currentUser,
   onSwitchDepartment,
 }) {
-  const [isDepartmentSwitchOpen, setIsDepartmentSwitchOpen] = useState(false)
+  const [organizationAnchor, setOrganizationAnchor] = useState(null)
   const [openSections, setOpenSections] = useState({})
   const departmentOptions = getSwitchOptions(
     currentUser?.departments,
-    (department) => department.class_department_id ?? department.id ?? department.department_id,
+    getDepartmentId,
     (department) => {
       const name = department.department_name || department.name
       const className = department.class_name || department.name
@@ -65,7 +68,16 @@ function Header({
     },
   )
   const companyOptions = getSwitchOptions(currentUser?.companies, (company) => company.id, (company) => company.name)
-  const canSwitchDepartment = departmentOptions.length > 1 || companyOptions.length > 1
+  const canSwitchCompany = companyOptions.length > 1
+  const canSwitchDepartment = departmentOptions.length > 1
+  const switcherLabel = [canSwitchCompany && 'Perusahaan', canSwitchDepartment && 'Departemen'].filter(Boolean).join(' / ')
+  const switcherTitle = `Ganti ${switcherLabel.toLowerCase()}`
+  const activeDepartment = currentUser?.departments?.find((department) =>
+    department && String(department.id ?? department.department_id) === String(currentUser.department_id),
+  )
+  const activeDepartmentId = currentUser?.class_department_id ?? (
+    activeDepartment ? getDepartmentId(activeDepartment) : currentUser?.department_id
+  )
   const backMenuItem = secondaryNavigationItems.find((item) => item.id === 'back-pilargroup')
   const visibleItems = primaryNavigationItems.filter((item) =>
     isNavigationItemVisible(item, userRole, currentUser),
@@ -219,34 +231,26 @@ function Header({
             <SearchMd size={18} />
           </button>
 
-          {canSwitchDepartment ? (
-            <div className="app-navbar__profile-wrap">
-              <MDBDropdown animation={false} options={dropdownOptions}>
-                <MDBDropdownToggle
-                  tag="button"
-                  type="button"
-                  className="app-navbar__profile"
-                  aria-label={`Menu akun ${profileName}`}
-                  aria-controls="app-navbar-profile-menu"
-                  title={profileTitle}
-                >
-                  {profileContent}
-                  <ChevronDown className="app-navbar__chevron" size={13} />
-                </MDBDropdownToggle>
-                <MDBDropdownMenu id="app-navbar-profile-menu" className="app-navbar__profile-menu" aria-label="Akun">
-                  <MDBDropdownItem link childTag="button" onClick={() => setIsDepartmentSwitchOpen(true)}>
-                    <span>Switch Department</span>
-                  </MDBDropdownItem>
-                </MDBDropdownMenu>
-              </MDBDropdown>
+          {switcherLabel ? (
+            <button
+              type="button"
+              className="nav-link app-navbar__organization"
+              aria-label={switcherTitle}
+              aria-haspopup="dialog"
+              aria-expanded={Boolean(organizationAnchor)}
+              aria-controls={organizationAnchor ? organizationSwitcherId : undefined}
+              onClick={(event) => setOrganizationAnchor(event.currentTarget)}
+            >
+              <span>{switcherLabel}</span>
+              <ChevronDown className="app-navbar__chevron" size={13} />
+            </button>
+          ) : null}
+
+          <div className="app-navbar__profile-wrap">
+            <div className="app-navbar__profile" title={profileTitle}>
+              {profileContent}
             </div>
-          ) : (
-            <div className="app-navbar__profile-wrap">
-              <div className="app-navbar__profile app-navbar__profile--static" title={profileTitle}>
-                {profileContent}
-              </div>
-            </div>
-          )}
+          </div>
 
           {backMenuItem ? (
             <a
@@ -260,13 +264,16 @@ function Header({
             </a>
           ) : null}
         </div>
-        {canSwitchDepartment && isDepartmentSwitchOpen ? (
-          <DialogSwitchDepartment
+        {switcherLabel && organizationAnchor ? (
+          <OrganizationSwitcher
+            id={organizationSwitcherId}
+            anchorEl={organizationAnchor}
+            title={switcherTitle}
             departmentOptions={departmentOptions}
             companyOptions={companyOptions}
-            activeDepartmentId={currentUser.class_department_id ?? currentUser.department_id}
+            activeDepartmentId={activeDepartmentId}
             activeCompanyId={currentUser.company_id}
-            onClose={() => setIsDepartmentSwitchOpen(false)}
+            onClose={() => setOrganizationAnchor(null)}
             onSwitch={onSwitchDepartment}
           />
         ) : null}

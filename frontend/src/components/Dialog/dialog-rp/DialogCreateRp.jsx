@@ -934,7 +934,7 @@ function DialogCreateRp({
     })
 
     if (!formValues.date_required) {
-      nextFieldErrors.date_required = 'Tanggal RP wajib diisi.'
+      nextFieldErrors.date_required = 'Tanggal dibutuhkan wajib diisi.'
     }
 
     if (!formValues.description.trim()) {

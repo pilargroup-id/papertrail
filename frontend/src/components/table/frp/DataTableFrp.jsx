@@ -413,12 +413,14 @@ const columnsDataTableBanks = [{
     subtitleAccessor: (frp) =>
       isRpSourcedFrp(frp) ? (
         <>
-          Create at: {formatDateTime(frp?.created_at)}
+          RP Date: {formatDateTime(frp?.source_rp_created_at)}
+          <br />
+          FRP Date: {formatDateTime(frp?.created_at)}
           <br />
           Dari RP: <strong style={{ color: '#111827' }}>{frp?.source_rp_number ?? '-'}</strong>
         </>
       ) : (
-        `Create at: ${formatDateTime(frp?.created_at)}`
+        `FRP Date: ${formatDateTime(frp?.created_at)}`
       ),
     sortAccessor: 'frp_number',
     minWidth: 220,

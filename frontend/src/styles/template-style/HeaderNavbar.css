@@ -259,6 +259,14 @@
   color: var(--app-navbar-text-strong);
 }
 
+.app-navbar .app-navbar__organization {
+  flex-shrink: 0;
+  min-height: 36px;
+  margin-left: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  font-weight: 600;
+}
+
 .app-navbar__actions > .app-navbar__profile-wrap {
   min-width: 0;
   margin-left: 12px;
@@ -304,22 +312,7 @@
   min-height: 44px;
   max-width: 220px;
   padding: 4px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
   color: var(--app-navbar-text-strong);
-  cursor: pointer;
-}
-
-.app-navbar .app-navbar__profile:hover,
-.app-navbar .app-navbar__profile[aria-expanded='true'] {
-  background: var(--app-navbar-hover-bg);
-}
-
-.app-navbar .app-navbar__profile--static,
-.app-navbar .app-navbar__profile--static:hover {
-  background: transparent;
-  cursor: default;
 }
 
 .app-navbar__avatar {
@@ -360,10 +353,6 @@
 .app-navbar__profile-details small {
   color: var(--app-navbar-text);
   font-size: 11px;
-}
-
-.app-navbar .app-navbar__profile-menu {
-  --mdb-position: end;
 }
 
 .app-navbar button:focus-visible {
