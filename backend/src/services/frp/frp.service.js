@@ -1,4 +1,5 @@
 const { randomUUID } = require('crypto');
+const TargetBudget = require('../budget/budgetTarget.service');
 
 const frpModel = require('../../models/frp/frp.model');
 const rpModel = require('../../models/rp/rp.model');
@@ -369,6 +370,7 @@ function buildHeaderSnapshotFromExistingFrp(frp = {}) {
     class_name_snapshot: frp.class_name_snapshot,
     class_class_snapshot: frp.class_class_snapshot,
     class_code_snapshot: frp.class_code_snapshot,
+    ...TargetBudget.targetFields(TargetBudget.savedTarget(frp) || {department_id: frp.department_id, class_department_id: frp.class_department_id}),
   };
 }
 
@@ -505,10 +507,6 @@ async function buildFrpItems(conn, bodyItems = [], currencySnapshot = {}, header
   const items = [];
   const currencyCode = currencySnapshot.currency_code || 'IDR';
   const exchangeRate = normalizeNumber(currencySnapshot.exchange_rate, 1);
-  // Departemen dengan aturan CROSS_BUDGET (master Budget Access, modul FRP) boleh memakai
-  // anggaran departemen lain selama masih dalam perusahaan yang dipilih.
-  const canUseCrossBudget = await hasCrossBudgetAccess(conn, 'FRP', headerSnapshot.department_id);
-
   for (const item of bodyItems) {
     const quantity = normalizeNumber(item.quantity, 0);
     const unitPrice = normalizeNumber(item.unit_price, 0);
@@ -521,16 +519,11 @@ async function buildFrpItems(conn, bodyItems = [], currencySnapshot = {}, header
       throw new Error('Anggaran tidak ditemukan.');
     }
 
-    // Direct FRP can only spend the selected company/department/class budget,
-    // unless the department has an active CROSS_BUDGET rule for FRP.
-    if (String(budget.company_id) !== String(headerSnapshot.company_id)) {
-      throw new Error('Perusahaan pada anggaran FRP harus sama dengan perusahaan yang dipilih.');
-    }
-    if (!canUseCrossBudget &&
-        (Number(budget.department_id) !== Number(headerSnapshot.department_id) ||
-         Number(budget.class_department_id) !== Number(headerSnapshot.class_department_id))) {
-      throw new Error('Anggaran FRP harus sesuai dengan perusahaan, departemen, dan kelas yang dipilih.');
-    }
+    TargetBudget.assertBudgetMatchesTarget(budget, {
+      company_id: headerSnapshot.company_id,
+      department_id: headerSnapshot.target_department_id || headerSnapshot.department_id,
+      class_department_id: headerSnapshot.target_class_department_id || headerSnapshot.class_department_id,
+    });
 
     const remainingBefore = Number(budget.budget_remaining || 0);
     const remainingAfter = remainingBefore - amountIdr;
@@ -731,6 +724,8 @@ async function createFrp(body = {}, user = {}, req = null) {
 
     const userSnapshot = buildUserSnapshot(user);
     const headerSnapshot = buildRequesterCompanyDepartmentSnapshot(user, body);
+    const selectedTarget = await TargetBudget.resolveTarget(conn, 'FRP', headerSnapshot, body);
+    Object.assign(headerSnapshot, TargetBudget.targetFields(selectedTarget));
     const userDepartmentContexts = getUserDepartmentContexts(user);
 
     if (!headerSnapshot.company_id) {
@@ -959,6 +954,8 @@ async function updateFrp(id, body = {}, user = {}, req = null) {
     );
 
     const headerSnapshot = buildHeaderSnapshotFromExistingFrp(frp);
+    const selectedTarget = await TargetBudget.resolveTarget(conn, 'FRP', headerSnapshot, body, frp);
+    Object.assign(headerSnapshot, TargetBudget.targetFields(selectedTarget));
     const newItems = await buildFrpItems(conn, body.items, currencySnapshot, headerSnapshot);
     const newBudgetDepartment = getDocumentNumberDepartmentFromItems(newItems);
 
@@ -1023,6 +1020,7 @@ async function updateFrp(id, body = {}, user = {}, req = null) {
     }
 
     await frpModel.updateFrpHeader(conn, id, {
+      ...TargetBudget.targetFields(selectedTarget),
       ...vendorSnapshot,
       ...vendorBankSnapshot,
       ...externalDocumentTypeSnapshot,

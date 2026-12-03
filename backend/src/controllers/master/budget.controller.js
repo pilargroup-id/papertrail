@@ -73,7 +73,18 @@ async function exportPeriod(req,res,next) {
     return res.send(buffer);
   } catch (e) { next(e); }
 }
+const TargetBudget = require('../../services/budget/budgetTarget.service');
+async function targetOptions(req,res,next) {
+  try { return R.ok(res, await TargetBudget.getTargetOptions(req.query,req.user), 'Target departments retrieved'); }
+  catch(e) { return next(e); }
+}
+async function eligible(req,res,next) {
+  try { const result=await TargetBudget.getEligibleBudgets(req.query,req.user);
+    return R.paginated(res,result.rows,result.meta,'Eligible budgets retrieved'); }
+  catch(e) { return next(e); }
+}
 module.exports = {
+  targetOptions, eligible,
   exportPeriod,
   transfer, adjust, transactions, budgetTransactions,
   index,

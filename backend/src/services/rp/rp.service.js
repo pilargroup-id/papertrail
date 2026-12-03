@@ -1,4 +1,5 @@
 const { randomUUID } = require('crypto');
+const TargetBudget = require('../budget/budgetTarget.service');
 
 const rpModel = require('../../models/rp/rp.model');
 const frpModel = require('../../models/frp/frp.model');
@@ -875,10 +876,18 @@ async function buildRpItems(conn, bodyItems = [], context = {}) {
       throw new Error('Anggaran tidak ditemukan.');
     }
 
-    if (String(budget.company_id) !== String(context.company_id)) {
+    if (context.target_department_id && context.target_class_department_id) {
+      TargetBudget.assertBudgetMatchesTarget(budget, {
+        company_id: context.company_id,
+        department_id: context.target_department_id,
+        class_department_id: context.target_class_department_id,
+      });
+    } else if (String(budget.company_id) !== String(context.company_id)) {
       throw new Error('Perusahaan pada anggaran RP harus sama dengan perusahaan yang dipilih.');
     }
-    if (canUseCrossBudget) {
+    if (context.target_department_id && context.target_class_department_id) {
+      // Strict target scope already checked above.
+    } else if (canUseCrossBudget) {
       // Lintas departemen diizinkan.
     } else if (context.for_department_id) {
       // Budget mengikuti "Untuk Divisi" (department + class) yang dipilih.
@@ -1009,6 +1018,7 @@ function buildHeaderSnapshotFromExistingRp(rp = {}) {
     class_name_snapshot: rp.class_name_snapshot,
     class_class_snapshot: rp.class_class_snapshot,
     class_code_snapshot: rp.class_code_snapshot,
+    ...(TargetBudget.savedTarget(rp) ? TargetBudget.targetFields(TargetBudget.savedTarget(rp)) : {}),
   };
 }
 
@@ -1504,6 +1514,8 @@ async function createRp(body = {}, user = {}, req = null) {
 
     const userSnapshot = buildUserSnapshot(user);
     const headerSnapshot = getPrimaryCompanyDepartmentSnapshot(user, body);
+    const selectedTarget = await TargetBudget.resolveTarget(conn, 'RP', headerSnapshot, body);
+    Object.assign(headerSnapshot, TargetBudget.targetFields(selectedTarget));
     const userDepartmentContexts = getUserDepartmentContexts(user);
 
     if (!headerSnapshot.company_id) {
@@ -1690,8 +1702,11 @@ async function updateRp(id, body = {}, user = {}, req = null) {
     const vendorSnapshot = await resolveRpVendorSnapshot(conn, body);
     const effectiveForDepartmentSnapshot =
       incomingForDepartmentSnapshot || buildForDepartmentSnapshotFromExistingRp(rp);
+    const headerSnapshot = buildHeaderSnapshotFromExistingRp(rp);
+    const selectedTarget = await TargetBudget.resolveTarget(conn, 'RP', headerSnapshot, body, rp);
+    Object.assign(headerSnapshot, TargetBudget.targetFields(selectedTarget));
     const newItems = await buildRpItems(conn, body.items, {
-      ...buildHeaderSnapshotFromExistingRp(rp),
+      ...headerSnapshot,
       for_department_id: effectiveForDepartmentSnapshot.for_department_id,
       for_class_department_id: effectiveForDepartmentSnapshot.for_class_department_id,
       destinationBudget: [1, 8].includes(Number(rp.department_id)),
@@ -1701,7 +1716,6 @@ async function updateRp(id, body = {}, user = {}, req = null) {
 
     assertBudgetDepartmentNotChanged(oldBudgetDepartment, newBudgetDepartment);
 
-    const headerSnapshot = buildHeaderSnapshotFromExistingRp(rp);
     const totalAmount = sumTotalAmount(newItems);
 
     await releaseReservedBudgets(conn, rp, oldItems, user, 'Release old reserved budget for updated RP');
@@ -1736,6 +1750,7 @@ async function updateRp(id, body = {}, user = {}, req = null) {
     );
 
     await rpModel.updateRpHeader(conn, id, {
+      ...TargetBudget.targetFields(selectedTarget),
       // Tanpa for_department_id di body, "Untuk Divisi" yang tersimpan dipertahankan.
       ...effectiveForDepartmentSnapshot,
       ...destinationSnapshot,
@@ -2365,6 +2380,12 @@ async function createFrpFromRp(id, body = {}, user = {}, req = null) {
       source_rp_number: rp.rp_number,
 
       ...headerSnapshot,
+      ...TargetBudget.targetFields(TargetBudget.savedTarget(rp) || {
+        department_id: Number(rpItems[0].budget_department_id),
+        class_department_id: Number(rpItems[0].budget_class_department_id),
+        department_name_snapshot: rpItems[0].budget_department_name_snapshot,
+        class_name_snapshot: rpItems[0].budget_class_name_snapshot,
+      }),
       ...userSnapshot,
       ...vendorSnapshot,
       ...vendorBankSnapshot,
