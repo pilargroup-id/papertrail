@@ -2,6 +2,7 @@ import Autocomplete from '@mui/material/Autocomplete'
 import Box from '@mui/material/Box'
 import TextField from '@mui/material/TextField'
 
+import RequesterOrganizationFields from '../../RequesterOrganizationFields.jsx'
 import SectionHeader from '../../dialog-frp/tabs-create-frp/SectionHeader.jsx'
 import {
   autocompleteSlotProps,
@@ -28,6 +29,10 @@ function TabsVendorCreate({
   forClassOptions,
   isProcessReadOnly = false,
   isForDepartmentLocked = false,
+  // Opsional (form create RP): divisi/kelas/company pembuat dari context auth.
+  // { departmentOptions, departmentValue, classLabel, companyOptions, companyValue,
+  //   isSwitching, error, onDepartmentChange, onCompanyChange }
+  requesterOrganization = null,
   updateValue,
 }) {
   const showForDepartment = Array.isArray(forDepartmentOptions) && Array.isArray(forClassOptions)
@@ -120,6 +125,12 @@ function TabsVendorCreate({
           )}
         />
       </Box>
+
+      <RequesterOrganizationFields
+        requesterOrganization={requesterOrganization}
+        isOptionsLoading={isOptionsLoading}
+        isFormDisabled={isFormDisabled}
+      />
 
       {showForDepartment ? (
         <Box

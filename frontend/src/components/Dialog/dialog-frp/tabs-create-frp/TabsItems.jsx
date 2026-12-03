@@ -16,6 +16,7 @@ import Typography from '@mui/material/Typography'
 
 import api from '../../../../services/api.js'
 import { Copy, Plus, Trash03 } from '../../../layoute/TemplateIcons.jsx'
+import TargetDepartmentField from '../../TargetDepartmentField.jsx'
 import SectionHeader from './SectionHeader.jsx'
 import { autocompleteSlotProps, autocompleteSlots } from './autocompleteStyles.js'
 
@@ -284,6 +285,10 @@ function TabsItems({
   addItem,
   duplicateLastItem,
   preserveLoadedExchangeRate = false,
+  isBudgetLoading = false,
+  // Opsional: { options, value, isLocked, isLoading, error, onChange }.
+  // Jika tidak dikirim, field Target Department tidak ditampilkan.
+  targetDepartment = null,
 }) {
   const [currencyOptions, setCurrencyOptions] = useState(fallbackCurrencyOptions)
   const [isCurrenciesLoading, setIsCurrenciesLoading] = useState(false)
@@ -460,6 +465,21 @@ function TabsItems({
       />
 
       <Stack spacing={2}>
+        {targetDepartment ? (
+          <TargetDepartmentField
+            options={targetDepartment.options ?? []}
+            value={targetDepartment.value}
+            isLocked={targetDepartment.isLocked}
+            isLoading={isOptionsLoading || targetDepartment.isLoading}
+            disabled={isFormDisabled}
+            error={targetDepartment.error}
+            onChange={targetDepartment.onChange}
+            label={targetDepartment.label}
+            placeholder={targetDepartment.placeholder}
+            helperText={targetDepartment.helperText}
+          />
+        ) : null}
+
         <TableContainer
           sx={{
             border: '1px solid',
@@ -530,15 +550,17 @@ function TabsItems({
                         isOptionEqualToValue={(option, value) =>
                           String(option.value) === String(value?.value)
                         }
-                        disabled={isFormDisabled}
-                        loading={isOptionsLoading}
+                        disabled={isFormDisabled || isBudgetLoading}
+                        loading={isOptionsLoading || isBudgetLoading}
                         onChange={(_, option) =>
                           updateItemValue(index, 'budget_id', option?.value ?? '')
                         }
                         renderInput={(params) => (
                           <TextField
                             {...params}
-                            placeholder={isOptionsLoading ? 'Memuat budget...' : 'Pilih budget'}
+                            placeholder={
+                              isOptionsLoading || isBudgetLoading ? 'Memuat budget...' : 'Pilih budget'
+                            }
                             error={Boolean(budgetError)}
                             helperText={budgetError}
                           />

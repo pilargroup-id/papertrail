@@ -13,6 +13,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 
 import { Copy, Plus, Trash03 } from '../../../layoute/TemplateIcons.jsx'
+import TargetDepartmentField from '../../TargetDepartmentField.jsx'
 import SectionHeader from '../../dialog-frp/tabs-create-frp/SectionHeader.jsx'
 import {
   autocompleteSlotProps,
@@ -109,12 +110,30 @@ function TabsItemsCreate({
   duplicateLastItem,
   isBudgetReadOnly = false,
   canManageItems = true,
+  // Opsional: { options, value, isLocked, isLoading, error, onChange }.
+  // Jika tidak dikirim, field Target Department tidak ditampilkan.
+  targetDepartment = null,
 }) {
   return (
     <Box component="section" sx={{ mb: 4 }}>
       <SectionHeader title="Daftar Item" />
 
       <Stack spacing={2}>
+        {targetDepartment ? (
+          <TargetDepartmentField
+            options={targetDepartment.options ?? []}
+            value={targetDepartment.value}
+            isLocked={targetDepartment.isLocked}
+            isLoading={targetDepartment.isLoading}
+            disabled={isFormDisabled}
+            error={targetDepartment.error}
+            onChange={targetDepartment.onChange}
+            label={targetDepartment.label}
+            placeholder={targetDepartment.placeholder}
+            helperText={targetDepartment.helperText}
+          />
+        ) : null}
+
         <TableContainer
           sx={{
             border: '1px solid',

@@ -14,6 +14,10 @@ import BottomNavMobile from '../mobile/layoutes-mobile/BottomNavMobile.jsx'
 import HeaderMobile from '../mobile/layoutes-mobile/HeaderMobile.jsx'
 import api from '../services/api.js'
 import { redirectToCentralLogin } from '../services/authRedirect.js'
+import {
+  getConsistentOrganization,
+  loadDepartmentCompanyMap,
+} from '../services/organizationContext.js'
 
 const defaultActivePage = {
   title: 'Page1',
@@ -24,6 +28,24 @@ const defaultActivePage = {
 
 function extractAuthUser(authResponse) {
   return authResponse?.data?.data ?? authResponse?.data ?? authResponse?.result ?? authResponse ?? {}
+}
+
+// Terapkan context company/department lalu pastikan backend benar-benar memakainya.
+async function applyOrganizationContext(user, { departmentId = '', companyId = '' }) {
+  const organizationContext = { userId: String(user?.id ?? ''), departmentId, companyId }
+  const authUser = extractAuthUser(await api.auth.me({ organizationContext }))
+
+  if (
+    String(authUser.id) !== organizationContext.userId ||
+    (departmentId && String(authUser.class_department_id ?? authUser.department_id) !== departmentId) ||
+    (companyId && String(authUser.company_id) !== companyId)
+  ) {
+    throw new Error('Pilihan departemen atau perusahaan tidak dapat diterapkan.')
+  }
+
+  api.auth.setOrganizationContext(organizationContext)
+
+  return authUser
 }
 
 function extractAuthProfile(authData) {
@@ -62,6 +84,7 @@ function AppLayout({
   const [isMobileHeaderHidden, setIsMobileHeaderHidden] = useState(false)
   const [lastUpdated, setLastUpdated] = useState(() => new Date())
   const [currentUser, setCurrentUser] = useState(null)
+  const [departmentCompanyMap, setDepartmentCompanyMap] = useState(() => new Map())
   const [isAuthLoading, setIsAuthLoading] = useState(true)
   const [isRedirectingToLogin, setIsRedirectingToLogin] = useState(false)
 
@@ -104,18 +127,8 @@ function AppLayout({
   }
 
   const handleSwitchDepartment = async ({ departmentId, companyId }) => {
-    const organizationContext = { userId: String(currentUser.id), departmentId, companyId }
-    const authUser = extractAuthUser(await api.auth.me({ organizationContext }))
+    const authUser = await applyOrganizationContext(currentUser, { departmentId, companyId })
 
-    if (
-      String(authUser.id) !== organizationContext.userId ||
-      (departmentId && String(authUser.class_department_id ?? authUser.department_id) !== departmentId) ||
-      (companyId && String(authUser.company_id) !== companyId)
-    ) {
-      throw new Error('Pilihan departemen atau perusahaan tidak dapat diterapkan.')
-    }
-
-    api.auth.setOrganizationContext(organizationContext)
     setCurrentUser(authUser)
   }
 
@@ -133,7 +146,30 @@ function AppLayout({
           api.auth.setOrganizationContext(null)
           return api.auth.me(options)
         })
-        setCurrentUser(extractAuthUser(authResponse))
+        let authUser = extractAuthUser(authResponse)
+        const departmentCompanyMap = await loadDepartmentCompanyMap()
+
+        if (controller.signal.aborted) {
+          return
+        }
+
+        setDepartmentCompanyMap(departmentCompanyMap)
+
+        // Cegah context company/department yang tidak berpasangan (mis. company PNM +
+        // department Kato milik KPI), termasuk dari default primary atau context lama.
+        const consistentOrganization = getConsistentOrganization(authUser, departmentCompanyMap)
+
+        if (consistentOrganization) {
+          authUser = await applyOrganizationContext(authUser, consistentOrganization).catch(
+            () => authUser,
+          )
+        }
+
+        if (controller.signal.aborted) {
+          return
+        }
+
+        setCurrentUser(authUser)
       } catch (error) {
         if (error.name === 'AbortError') {
           return
@@ -184,6 +220,7 @@ function AppLayout({
             userDepartment={authProfile.userDepartment}
             userRole={authProfile.userRole}
             currentUser={currentUser}
+            departmentCompanyMap={departmentCompanyMap}
             onSwitchDepartment={handleSwitchDepartment}
           />
         </div>
@@ -222,6 +259,8 @@ function AppLayout({
                   searchQuery,
                   currentUser,
                   isAuthLoading,
+                  // Ganti company/department aktif (sama dengan switcher di header).
+                  switchOrganization: handleSwitchDepartment,
                   mobileFrpStatusFilter,
                   mobileRpStatusFilter,
                   setMobileRpStatusFilter,

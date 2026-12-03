@@ -688,6 +688,10 @@ const api = {
   budgetTypes: createResource('/master/budget-types'),
   budgets: {
     ...createResource('/master/budgets'),
+    // Form FRP/RP: pilihan Target Department + budget eligible (module: 'FRP' | 'RP').
+    targetOptions: (params, options) =>
+      api.get('/master/budgets/target-options', { ...options, params }),
+    eligible: (params, options) => api.get('/master/budgets/eligible', { ...options, params }),
     transfer: (data, options) => api.post('/master/budgets/transfer', data, options),
     adjust: (id, data, options) => api.post(`/master/budgets/${id}/adjust`, data, options),
     transactions: (params, options) =>

@@ -20,6 +20,12 @@ import {
   primaryNavigationItems,
   secondaryNavigationItems,
 } from '../../services/layoutes/Navigation.js'
+import {
+  getActiveCompanyId,
+  getActiveDepartmentId,
+  getCompanyOptions,
+  getDepartmentOptions,
+} from '../../services/organizationContext.js'
 
 import logoPiagam from '../../images/logo-piagam2.svg'
 import '../../styles/template-style/TemplateComponents.css'
@@ -34,50 +40,26 @@ const dropdownOptions = {
   ],
 }
 
-function getSwitchOptions(items = [], getId, getLabel) {
-  const options = new Map()
-  for (const item of items) {
-    if (!item) continue
-    const id = String(getId(item) ?? '')
-    if (id && !options.has(id)) {
-      options.set(id, { id, label: getLabel(item) || id })
-    }
-  }
-  return [...options.values()]
-}
-
-const getDepartmentId = (department) => department.class_department_id ?? department.id ?? department.department_id
-
 function Header({
   activePath = '/dashboard',
   userName = '',
   userDepartment = '',
   userRole = '',
   currentUser,
+  departmentCompanyMap,
   onSwitchDepartment,
 }) {
   const [organizationAnchor, setOrganizationAnchor] = useState(null)
   const [openSections, setOpenSections] = useState({})
-  const departmentOptions = getSwitchOptions(
-    currentUser?.departments,
-    getDepartmentId,
-    (department) => {
-      const name = department.department_name || department.name
-      const className = department.class_name || department.name
-      return name && className && name !== className ? `${name} / ${className}` : name || className
-    },
-  )
-  const companyOptions = getSwitchOptions(currentUser?.companies, (company) => company.id, (company) => company.name)
+  // Department membawa companyId (dari direktori) agar switcher hanya menawarkan
+  // department milik company terpilih.
+  const departmentOptions = getDepartmentOptions(currentUser, departmentCompanyMap)
+  const companyOptions = getCompanyOptions(currentUser)
   const canSwitchCompany = companyOptions.length > 1
   const canSwitchDepartment = departmentOptions.length > 1
   const switcherLabel = [canSwitchCompany && 'Perusahaan', canSwitchDepartment && 'Departemen'].filter(Boolean).join(' / ')
   const switcherTitle = `Ganti ${switcherLabel.toLowerCase()}`
-  const activeDepartment = currentUser?.departments?.find((department) =>
-    department && String(department.id ?? department.department_id) === String(currentUser.department_id),
-  )
-  const activeDepartmentId = currentUser?.class_department_id ?? (
-    activeDepartment ? getDepartmentId(activeDepartment) : currentUser?.department_id
-  )
+  const activeDepartmentId = getActiveDepartmentId(currentUser)
   const backMenuItem = secondaryNavigationItems.find((item) => item.id === 'back-pilargroup')
   const visibleItems = primaryNavigationItems.filter((item) =>
     isNavigationItemVisible(item, userRole, currentUser),
@@ -272,7 +254,7 @@ function Header({
             departmentOptions={departmentOptions}
             companyOptions={companyOptions}
             activeDepartmentId={activeDepartmentId}
-            activeCompanyId={currentUser.company_id}
+            activeCompanyId={getActiveCompanyId(currentUser)}
             onClose={() => setOrganizationAnchor(null)}
             onSwitch={onSwitchDepartment}
           />

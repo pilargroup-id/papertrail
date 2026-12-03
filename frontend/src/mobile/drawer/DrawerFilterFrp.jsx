@@ -81,11 +81,13 @@ function DrawerFilterFrp({
       onOpen={handleOpen}
       disableSwipeToOpen={false}
       keepMounted
-      PaperProps={{
-        sx: {
-          borderTopLeftRadius: 16,
-          borderTopRightRadius: 16,
-          overflow: 'hidden',
+      slotProps={{
+        paper: {
+          sx: {
+            borderTopLeftRadius: 16,
+            borderTopRightRadius: 16,
+            overflow: 'hidden',
+          },
         },
       }}
     >

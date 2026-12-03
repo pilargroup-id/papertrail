@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
 
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -11,11 +12,29 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded'
 
 import api from '../../../services/api.js'
 import {
+  BUDGET_TARGET_MODULES,
+  createFallbackTargetResult,
+  getEligibleBudgetParams,
+  getFormTargetKey,
+  getOwnTargetKey,
+  getTargetKey,
+  loadEligibleBudgetRows,
+  loadTargetDepartmentOptions,
+  resolveInitialTarget,
+} from '../../../services/budgetTarget.js'
+import {
   FORM_DRAFT_KEYS,
   clearFormDraft,
   loadFormDraft,
   saveFormDraft,
 } from '../../../services/formDraftStorage.js'
+import {
+  createRequesterOrganization,
+  initialRequesterOrganization,
+  loadDepartmentCompanyMap,
+  selectCompany,
+  selectDepartment,
+} from '../../../services/organizationContext.js'
 import { XClose } from '../../layoute/TemplateIcons.jsx'
 import DialogConfirmDraft from '../DialogConfirmDraft.jsx'
 import DraftRestoredBanner from '../DraftRestoredBanner.jsx'
@@ -81,6 +100,8 @@ const createInitialFormValues = () => ({
   destination_bank_name: '',
   destination_bank_account: '',
   destination_bank_account_name: '',
+  target_department_id: '',
+  target_class_department_id: '',
   document_type_ids: [],
   items: [createInitialItem()],
   notes: '',
@@ -126,8 +147,7 @@ const initialRequesterInfo = {
   class_department_id: '',
 }
 
-const FRP_BUDGET_ACCESS_MODULE = 'FRP'
-const CROSS_BUDGET_ACCESS_TYPE = 'CROSS_BUDGET'
+const FRP_BUDGET_MODULE = BUDGET_TARGET_MODULES.FRP
 
 function getRowsFromResponse(response) {
   if (Array.isArray(response)) {
@@ -470,6 +490,8 @@ function mapFrpToDuplicateFormValues(frp) {
       ],
       '',
     ),
+    target_department_id: String(getFirstValue(frp, ['target_department_id'], '')),
+    target_class_department_id: String(getFirstValue(frp, ['target_class_department_id'], '')),
     document_type_ids: getDocumentTypeIds(frp),
     items: mapDuplicateItems(frp?.items),
     notes: '',
@@ -593,94 +615,6 @@ function getPrimaryItem(items) {
   return items.find((item) => Number(item?.is_primary) === 1) || items[0]
 }
 
-function normalizeText(value) {
-  return String(value ?? '').trim().toUpperCase()
-}
-
-function isActiveRecord(record) {
-  const isActive = getFirstValue(record, ['is_active', 'isActive'], 1)
-
-  return Number(isActive) !== 0
-}
-
-function hasCrossBudgetAccess(requesterInfo = {}, budgetAccessRules = []) {
-  // Backend (buildFrpItems) mengecek aturan CROSS_BUDGET berdasarkan departemen pemohon FRP,
-  // bukan seluruh departemen milik pengguna.
-  const requesterDepartmentId = requesterInfo.department_id
-
-  return budgetAccessRules.some((rule) => {
-    const ruleDepartmentId = getFirstValue(rule, ['department_id', 'departmentId'])
-    const moduleName = normalizeText(getFirstValue(rule, ['module'], FRP_BUDGET_ACCESS_MODULE))
-    const accessType = normalizeText(
-      getFirstValue(rule, ['access_type', 'accessType'], CROSS_BUDGET_ACCESS_TYPE),
-    )
-
-    return (
-      isActiveRecord(rule) &&
-      moduleName === FRP_BUDGET_ACCESS_MODULE &&
-      accessType === CROSS_BUDGET_ACCESS_TYPE &&
-      requesterDepartmentId !== '' &&
-      requesterDepartmentId !== undefined &&
-      requesterDepartmentId !== null &&
-      String(requesterDepartmentId) === String(ruleDepartmentId)
-    )
-  })
-}
-
-function filterBudgetsByRequesterScope(budgets, requesterInfo, canUseCrossBudget) {
-  const requesterCompanyId = requesterInfo.company_id
-  const requesterDepartmentId = requesterInfo.department_id
-  const requesterClassDepartmentId = requesterInfo.class_department_id
-
-  return budgets.filter((budget) => {
-    const budgetCompanyId = getFirstValue(budget, ['company_id', 'companyId'], '')
-
-    // Anggaran harus berada di perusahaan yang sama dengan pemohon.
-    if (requesterCompanyId && budgetCompanyId && String(budgetCompanyId) !== String(requesterCompanyId)) {
-      return false
-    }
-
-    if (canUseCrossBudget) {
-      return true
-    }
-
-    // Tanpa CROSS_BUDGET, anggaran wajib sama departemen DAN kelas dengan pemohon
-    // (sama seperti validasi backend).
-    const budgetDepartmentId = getFirstValue(budget, ['department_id', 'departmentId'], '')
-    const budgetClassDepartmentId = getFirstValue(
-      budget,
-      ['class_department_id', 'classDepartmentId'],
-      '',
-    )
-
-    return (
-      Boolean(requesterDepartmentId) &&
-      Boolean(requesterClassDepartmentId) &&
-      String(budgetDepartmentId) === String(requesterDepartmentId) &&
-      String(budgetClassDepartmentId) === String(requesterClassDepartmentId)
-    )
-  })
-}
-
-function getBudgetListParams(requesterInfo, canUseCrossBudget) {
-  const params = {
-    page: 1,
-    limit: 200,
-    is_active: 1,
-  }
-
-  if (requesterInfo.company_id) {
-    params.company_id = requesterInfo.company_id
-  }
-
-  if (!canUseCrossBudget) {
-    params.department_id = requesterInfo.department_id || undefined
-    params.class_department_id = requesterInfo.class_department_id || undefined
-  }
-
-  return params
-}
-
 function getUserRequesterInfo(user = {}) {
   const primaryCompany = getPrimaryItem(user.companies)
   const primaryDepartment = getPrimaryItem(user.departments)
@@ -693,10 +627,13 @@ function getUserRequesterInfo(user = {}) {
     primaryDepartment?.department_id ??
     primaryDepartment?.id ??
     ''
+  // Sama dengan userHasContext di backend: class context user, lalu department context user.
   const classDepartmentId =
-    user.class_department_id ??
-    primaryDepartment?.class_department_id ??
-    primaryDepartment?.id ??
+    user.class_department_id ||
+    user.context_department_id ||
+    user.department_id ||
+    primaryDepartment?.class_department_id ||
+    primaryDepartment?.id ||
     departmentId
   const departmentCode = user.department_code ?? primaryDepartment?.code
   const departmentName =
@@ -736,9 +673,23 @@ function DialogCreateFrp({
   const [attachmentDraft, setAttachmentDraft] = useState(createInitialAttachmentDraft)
   const [isCloseConfirmOpen, setIsCloseConfirmOpen] = useState(false)
   const [restoredDraft, setRestoredDraft] = useState(null)
+  const [targetDepartmentOptions, setTargetDepartmentOptions] = useState([])
+  const [canSwitchTarget, setCanSwitchTarget] = useState(false)
+  const [isBudgetLoading, setIsBudgetLoading] = useState(false)
+  const [budgetScopeError, setBudgetScopeError] = useState('')
   const attachmentFilesRef = useRef([])
   const baselineFormValuesRef = useRef(null)
   const draftUserIdRef = useRef('')
+  const budgetRequestRef = useRef(null)
+  const [requesterOrganization, setRequesterOrganization] = useState(initialRequesterOrganization)
+  const [isSwitchingOrganization, setIsSwitchingOrganization] = useState(false)
+  const [organizationError, setOrganizationError] = useState('')
+  // Naik setiap divisi/company diganti dari dialog agar semua opsi dimuat ulang.
+  const [organizationReloadKey, setOrganizationReloadKey] = useState(0)
+  // Isian form yang dibawa ke context baru saat divisi/company diganti.
+  const carryOverFormValuesRef = useRef(null)
+  const outletContext = useOutletContext()
+  const switchOrganization = outletContext?.switchOrganization
 
   const revokeAttachmentPreviewUrls = (files = attachmentFilesRef.current) => {
     files.forEach((item) => {
@@ -766,7 +717,111 @@ function DialogCreateFrp({
     setAttachmentDraft(createInitialAttachmentDraft())
     setIsCloseConfirmOpen(false)
     setRestoredDraft(null)
+    budgetRequestRef.current?.abort()
+    budgetRequestRef.current = null
+    setTargetDepartmentOptions([])
+    setCanSwitchTarget(false)
+    setIsBudgetLoading(false)
+    setBudgetScopeError('')
+    setRequesterOrganization(initialRequesterOrganization)
+    setIsSwitchingOrganization(false)
+    setOrganizationError('')
     baselineFormValuesRef.current = null
+    carryOverFormValuesRef.current = null
+  }
+
+  // Ganti divisi/company dari dialog = ganti context aktif (sama dengan switcher di header),
+  // karena backend memvalidasi FRP terhadap context auth. Isian form dibawa ke context baru.
+  const handleOrganizationChange = async ({ departmentId, companyId }) => {
+    if (!switchOrganization || isSwitchingOrganization) {
+      return
+    }
+
+    if (!departmentId) {
+      setOrganizationError('Tidak ada divisi Anda yang terdaftar di company ini.')
+      return
+    }
+
+    setIsSwitchingOrganization(true)
+    setOrganizationError('')
+
+    try {
+      await switchOrganization({ departmentId, companyId })
+      // Request budget target lama dibatalkan; semua opsi dimuat ulang dari context baru.
+      budgetRequestRef.current?.abort()
+      budgetRequestRef.current = null
+      setIsBudgetLoading(false)
+      carryOverFormValuesRef.current = formValues
+      setOrganizationReloadKey((currentKey) => currentKey + 1)
+    } catch (error) {
+      setOrganizationError(error.message || 'Gagal mengganti divisi atau company.')
+    } finally {
+      setIsSwitchingOrganization(false)
+    }
+  }
+
+  const reloadBudgetsForTarget = async (targetOption) => {
+    budgetRequestRef.current?.abort()
+
+    const controller = new AbortController()
+    budgetRequestRef.current = controller
+
+    setBudgetOptions([])
+    setBudgetScopeError('')
+    setIsBudgetLoading(true)
+
+    try {
+      const rows = await loadEligibleBudgetRows(
+        getEligibleBudgetParams(FRP_BUDGET_MODULE, requesterInfo, targetOption, canSwitchTarget),
+        controller.signal,
+      )
+
+      setBudgetOptions(sortBudgetOptionsByDivision(mapBudgetOptions(rows)))
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        return
+      }
+
+      setBudgetScopeError(error.message || 'Gagal memuat budget untuk divisi terpilih.')
+    } finally {
+      if (!controller.signal.aborted) {
+        setIsBudgetLoading(false)
+      }
+    }
+  }
+
+  const getTargetOptionByKey = (targetKey) =>
+    targetDepartmentOptions.find((option) => option.value === targetKey) ?? null
+
+  const handleTargetDepartmentChange = (option) => {
+    const currentTargetKey = getTargetKey(
+      formValues.target_department_id,
+      formValues.target_class_department_id,
+    )
+
+    if (!option || option.value === currentTargetKey) {
+      return
+    }
+
+    // Budget item dari target sebelumnya tidak boleh ikut terkirim.
+    setFormValues((currentValues) => ({
+      ...currentValues,
+      target_department_id: option.departmentId,
+      target_class_department_id: option.classDepartmentId,
+      items: currentValues.items.map((item) => ({ ...item, budget_id: '' })),
+    }))
+    setFieldErrors((currentErrors) =>
+      Object.fromEntries(
+        Object.entries(currentErrors).filter(
+          ([key]) =>
+            key !== 'target_department_id' &&
+            key !== 'target_class_department_id' &&
+            key !== 'items' &&
+            !/^items\.\d+\.budget_id$/.test(key),
+        ),
+      ),
+    )
+    reloadBudgetsForTarget(option)
   }
 
   const handleClose = () => {
@@ -815,7 +870,20 @@ function DialogCreateFrp({
   }
 
   const handleDiscardRestoredDraft = () => {
-    const initialValues = createInitialFormValues()
+    const ownTargetOption = getTargetOptionByKey(getOwnTargetKey(requesterInfo))
+    const currentTargetKey = getTargetKey(
+      formValues.target_department_id,
+      formValues.target_class_department_id,
+    )
+    const initialValues = {
+      ...createInitialFormValues(),
+      target_department_id: ownTargetOption?.departmentId ?? '',
+      target_class_department_id: ownTargetOption?.classDepartmentId ?? '',
+    }
+
+    if (ownTargetOption && ownTargetOption.value !== currentTargetKey) {
+      reloadBudgetsForTarget(ownTargetOption)
+    }
 
     clearFormDraft(FORM_DRAFT_KEYS.FRP_CREATE, draftUserIdRef.current)
     baselineFormValuesRef.current = serializeFormValues(initialValues)
@@ -1050,28 +1118,16 @@ function DialogCreateFrp({
       try {
         const [
           authResponse,
-          budgetAccessRulesResponse,
           vendorsResponse,
           vendorBanksResponse,
           externalDocumentTypesResponse,
           paymentMethodsResponse,
           frpDocumentTypesResponse,
+          departmentCompanyMap,
         ] = await Promise.all([
           api.auth.me({
             signal: controller.signal,
           }),
-          api.budgetAccessRules.list(
-            {
-              page: 1,
-              limit: 200,
-              module: FRP_BUDGET_ACCESS_MODULE,
-              access_type: CROSS_BUDGET_ACCESS_TYPE,
-              is_active: 1,
-            },
-            {
-              signal: controller.signal,
-            },
-          ),
           api.vendors.list(
             {
               page: 1,
@@ -1122,32 +1178,60 @@ function DialogCreateFrp({
               signal: controller.signal,
             },
           ),
+          loadDepartmentCompanyMap(),
         ])
         const authUser = getAuthUser(authResponse)
         const nextRequesterInfo = getUserRequesterInfo(authUser)
-        const canUseCrossBudget = hasCrossBudgetAccess(
-          nextRequesterInfo,
-          getRowsFromResponse(budgetAccessRulesResponse),
-        )
-        const budgetsResponse = await api.budgets.list(
-          getBudgetListParams(nextRequesterInfo, canUseCrossBudget),
-          {
-            signal: controller.signal,
-          },
-        )
-        const budgetRows = getRowsFromResponse(budgetsResponse)
-        const visibleBudgetRows = filterBudgetsByRequesterScope(
-          budgetRows,
-          nextRequesterInfo,
-          canUseCrossBudget,
-        )
         const duplicateFormValues = duplicateFrom ? mapFrpToDuplicateFormValues(duplicateFrom) : null
+        const carryOverFormValues = carryOverFormValuesRef.current
+        const isOrganizationReload = Boolean(carryOverFormValues)
         const draftUserId = getFirstValue(authUser, ['id', 'user_id', 'userId'], '')
-        const storedDraft = duplicateFormValues
-          ? null
-          : loadFormDraft(FORM_DRAFT_KEYS.FRP_CREATE, draftUserId)
+        const storedDraft =
+          duplicateFormValues || isOrganizationReload
+            ? null
+            : loadFormDraft(FORM_DRAFT_KEYS.FRP_CREATE, draftUserId)
         const draftFormValues = storedDraft ? normalizeDraftFormValues(storedDraft.values) : null
-        const prefilledFormValues = duplicateFormValues ?? draftFormValues
+        const prefilledFormValues = carryOverFormValues ?? duplicateFormValues ?? draftFormValues
+
+        // Target Department + budget eligible selalu dimuat ulang dari context auth saat ini
+        // (company/department/class), jadi tidak ada cache option dari context lain.
+        // Jika target-options gagal, target dikunci ke department auth (lihat catch di bawah).
+        const fallbackTargetResult = createFallbackTargetResult(nextRequesterInfo)
+        let nextCanSwitchTarget = false
+        let nextTargetOptions = fallbackTargetResult.options
+        let selectedTargetOption = fallbackTargetResult.ownTarget
+        let budgetRows = []
+        let nextBudgetScopeError = ''
+
+        try {
+          const targetResult = await loadTargetDepartmentOptions(
+            FRP_BUDGET_MODULE,
+            nextRequesterInfo,
+            controller.signal,
+          )
+
+          nextCanSwitchTarget = targetResult.canSwitchTarget
+          nextTargetOptions = targetResult.options
+          selectedTargetOption = resolveInitialTarget(
+            targetResult,
+            getFormTargetKey(prefilledFormValues ?? {}),
+          )
+          budgetRows = await loadEligibleBudgetRows(
+            getEligibleBudgetParams(
+              FRP_BUDGET_MODULE,
+              nextRequesterInfo,
+              selectedTargetOption,
+              nextCanSwitchTarget,
+            ),
+            controller.signal,
+          )
+        } catch (error) {
+          if (error.name === 'AbortError') {
+            throw error
+          }
+
+          nextBudgetScopeError = error.message || 'Gagal memuat pilihan divisi dan budget.'
+        }
 
         let nextVendorOptions = mapVendorOptions(getRowsFromResponse(vendorsResponse))
         let nextVendorBankOptions = mapVendorBankOptions(getRowsFromResponse(vendorBanksResponse))
@@ -1162,7 +1246,13 @@ function DialogCreateFrp({
           getRowsFromResponse(frpDocumentTypesResponse),
           'FRP document',
         )
-        let nextBudgetOptions = mapBudgetOptions(visibleBudgetRows)
+        let nextBudgetOptions = mapBudgetOptions(budgetRows)
+        const isPrefilledTargetKept =
+          Boolean(selectedTargetOption) &&
+          getTargetKey(
+            prefilledFormValues?.target_department_id,
+            prefilledFormValues?.target_class_department_id,
+          ) === selectedTargetOption.value
 
         if (duplicateFormValues) {
           nextVendorOptions = ensureOption(
@@ -1215,12 +1305,39 @@ function DialogCreateFrp({
               .join(' - '),
           )
           nextFrpDocumentTypeOptions = ensureDocumentTypeOptions(nextFrpDocumentTypeOptions, duplicateFrom)
-          nextBudgetOptions = ensureBudgetOptionsForItems(nextBudgetOptions, duplicateFrom?.items)
+
+          // Budget lama hanya dipertahankan jika target FRP sumber masih bisa dipakai.
+          if (isPrefilledTargetKept) {
+            nextBudgetOptions = ensureBudgetOptionsForItems(nextBudgetOptions, duplicateFrom?.items)
+          }
         }
 
         nextBudgetOptions = sortBudgetOptionsByDivision(nextBudgetOptions)
 
+        const targetFormValues = {
+          target_department_id: selectedTargetOption?.departmentId ?? '',
+          target_class_department_id: selectedTargetOption?.classDepartmentId ?? '',
+        }
+        const nextFormValues = prefilledFormValues
+          ? {
+              ...prefilledFormValues,
+              ...targetFormValues,
+              // Kosongkan budget item yang tidak termasuk scope target terpilih.
+              items: prefilledFormValues.items.map((item) =>
+                item.budget_id && hasOptionValue(nextBudgetOptions, item.budget_id)
+                  ? item
+                  : { ...item, budget_id: '' },
+              ),
+            }
+          : { ...createInitialFormValues(), ...targetFormValues }
+
         setRequesterInfo(nextRequesterInfo)
+        setRequesterOrganization(
+          createRequesterOrganization(authUser, nextRequesterInfo, departmentCompanyMap),
+        )
+        setCanSwitchTarget(nextCanSwitchTarget)
+        setTargetDepartmentOptions(nextTargetOptions)
+        setBudgetScopeError(nextBudgetScopeError)
         setVendorOptions(nextVendorOptions)
         setVendorBankOptions(nextVendorBankOptions)
         setExternalDocumentTypeOptions(nextExternalDocumentTypeOptions)
@@ -1229,13 +1346,18 @@ function DialogCreateFrp({
         setBudgetOptions(nextBudgetOptions)
 
         draftUserIdRef.current = draftUserId
-        baselineFormValuesRef.current = serializeFormValues(
-          prefilledFormValues ?? createInitialFormValues(),
-        )
-        setRestoredDraft(storedDraft ? { savedAt: storedDraft.savedAt } : null)
+        carryOverFormValuesRef.current = null
 
-        if (prefilledFormValues) {
-          setFormValues(prefilledFormValues)
+        // Ganti context tidak mengubah baseline/draf: isian user tetap dianggap belum tersimpan.
+        if (!isOrganizationReload) {
+          baselineFormValuesRef.current = serializeFormValues(nextFormValues)
+          setRestoredDraft(storedDraft ? { savedAt: storedDraft.savedAt } : null)
+        }
+
+        setFormValues(nextFormValues)
+
+        // Lampiran yang sudah dipilih tetap dipertahankan saat context diganti.
+        if (prefilledFormValues && !isOrganizationReload) {
           setAttachmentDraft({
             files: [],
             documentTypeId: prefilledFormValues.document_type_ids[0] || '',
@@ -1252,7 +1374,10 @@ function DialogCreateFrp({
         setPaymentMethodOptions([])
         setFrpDocumentTypeOptions([])
         setBudgetOptions([])
+        setTargetDepartmentOptions([])
+        setCanSwitchTarget(false)
         setRequesterInfo(initialRequesterInfo)
+        setRequesterOrganization(initialRequesterOrganization)
         setOptionsError(error.message || 'Gagal memuat pilihan FRP.')
       } finally {
         if (!controller.signal.aborted) {
@@ -1266,7 +1391,7 @@ function DialogCreateFrp({
     return () => {
       controller.abort()
     }
-  }, [isOpen, duplicateFrom])
+  }, [isOpen, duplicateFrom, organizationReloadKey])
 
   useEffect(() => {
     attachmentFilesRef.current = attachmentDraft.files
@@ -1275,6 +1400,7 @@ function DialogCreateFrp({
   useEffect(() => {
     return () => {
       revokeAttachmentPreviewUrls()
+      budgetRequestRef.current?.abort()
     }
   }, [])
 
@@ -1336,6 +1462,10 @@ function DialogCreateFrp({
       nextFieldErrors.destination_bank_account_name = 'Nama pemilik rekening tujuan wajib diisi.'
     }
 
+    if (!formValues.target_department_id || !formValues.target_class_department_id) {
+      nextFieldErrors.target_department_id = 'Untuk divisi wajib dipilih.'
+    }
+
     const itemBudgetDepartmentIds = getItemsBudgetDepartmentIds(formValues.items, budgetOptions)
 
     if (itemBudgetDepartmentIds.length > 1) {
@@ -1377,6 +1507,14 @@ function DialogCreateFrp({
 
     try {
       const response = await api.frp.create({
+        // Context pembuat tetap dari auth/me; target hanya menentukan pemilik budget item.
+        company_id: requesterInfo.company_id || undefined,
+        department_id: requesterInfo.department_id ? Number(requesterInfo.department_id) : undefined,
+        class_department_id: requesterInfo.class_department_id
+          ? Number(requesterInfo.class_department_id)
+          : undefined,
+        target_department_id: Number(formValues.target_department_id),
+        target_class_department_id: Number(formValues.target_class_department_id),
         frp_date: formValues.frp_date,
         description: formValues.description.trim(),
         currency_code: formValues.currency_code,
@@ -1436,7 +1574,7 @@ function DialogCreateFrp({
     }
   }
 
-  const isFormDisabled = isSubmitting || isOptionsLoading
+  const isFormDisabled = isSubmitting || isOptionsLoading || isSwitchingOrganization
   const exchangeRate = toNumber(formValues.exchange_rate || 1)
   const totalAmountIdr = formValues.items.reduce((total, item) => {
     const quantity = toNumber(item.quantity)
@@ -1556,6 +1694,34 @@ function DialogCreateFrp({
               updateAttachmentFile={updateAttachmentFile}
               removeAttachmentDraft={removeAttachmentDraft}
               previewAttachmentDraft={previewAttachmentDraft}
+              requesterOrganization={{
+                ...requesterOrganization,
+                isSwitching: isSwitchingOrganization,
+                error: organizationError,
+                // Ganti divisi -> company ikut pemilik divisi; ganti company -> divisi pindah
+                // ke divisi milik company tsb. Pasangan company/divisi selalu konsisten.
+                onDepartmentChange: switchOrganization
+                  ? (departmentId) =>
+                      handleOrganizationChange(
+                        selectDepartment(
+                          requesterOrganization.allDepartmentOptions,
+                          requesterOrganization.rawCompanyOptions,
+                          departmentId,
+                          requesterOrganization.companyValue,
+                        ),
+                      )
+                  : undefined,
+                onCompanyChange: switchOrganization
+                  ? (companyId) =>
+                      handleOrganizationChange(
+                        selectCompany(
+                          requesterOrganization.allDepartmentOptions,
+                          companyId,
+                          requesterOrganization.departmentValue,
+                        ),
+                      )
+                  : undefined,
+              }}
             />
 
             <TabsVendor
@@ -1577,6 +1743,24 @@ function DialogCreateFrp({
               isOptionsLoading={isOptionsLoading}
               isFormDisabled={isFormDisabled}
               budgetOptions={budgetOptions}
+              isBudgetLoading={isBudgetLoading}
+              targetDepartment={{
+                options: targetDepartmentOptions,
+                value: getTargetKey(
+                  formValues.target_department_id,
+                  formValues.target_class_department_id,
+                ),
+                isLocked: !canSwitchTarget,
+                isLoading: isBudgetLoading,
+                error: fieldErrors.target_department_id || budgetScopeError,
+                onChange: handleTargetDepartmentChange,
+                label: 'Untuk Divisi',
+                placeholder:
+                  isOptionsLoading || isBudgetLoading ? 'Memuat divisi...' : 'Pilih divisi',
+                helperText: canSwitchTarget
+                  ? 'Default divisi Anda. Budget item mengikuti divisi ini; menggantinya akan mengosongkan budget item.'
+                  : 'Mengikuti divisi aktif Anda (tidak memiliki akses CROSS_BUDGET).',
+              }}
               updateValue={updateValue}
               updateItemValue={updateItemValue}
               removeItem={removeItem}
@@ -1615,7 +1799,7 @@ function DialogCreateFrp({
               type="submit"
               variant="contained"
               startIcon={<AddRoundedIcon />}
-              disabled={isFormDisabled}
+              disabled={isFormDisabled || isBudgetLoading}
               sx={{
                 height: 44,
                 minWidth: 118,

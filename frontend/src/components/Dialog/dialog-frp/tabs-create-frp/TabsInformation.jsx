@@ -12,6 +12,7 @@ import CheckBoxIcon from '@mui/icons-material/CheckBox'
 import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank'
 
 import { Eye, FileText01, Trash03, Upload } from '../../../layoute/TemplateIcons.jsx'
+import RequesterOrganizationFields from '../../RequesterOrganizationFields.jsx'
 import RpFieldHint from './RpFieldHint.jsx'
 import SectionHeader from './SectionHeader.jsx'
 import {
@@ -85,6 +86,8 @@ function TabsInformation({
   removeExistingAttachment,
   showNotes = false,
   rpHints = {},
+  // Opsional (form create FRP): company/divisi/kelas pembuat dari context auth.
+  requesterOrganization = null,
 }) {
   const attachmentFiles = attachmentDraft.files ?? []
   const attachmentTitle =
@@ -98,6 +101,12 @@ function TabsInformation({
     <Box component="section" sx={{ mb: 4 }}>
       <SectionHeader
         title="Document Details"
+      />
+
+      <RequesterOrganizationFields
+        requesterOrganization={requesterOrganization}
+        isOptionsLoading={isOptionsLoading}
+        isFormDisabled={isFormDisabled}
       />
 
       <Box

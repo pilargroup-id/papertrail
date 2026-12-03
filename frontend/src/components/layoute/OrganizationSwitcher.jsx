@@ -14,6 +14,11 @@ import {
   Typography,
 } from '@mui/material'
 import { ChevronDown, XClose } from './TemplateIcons.jsx'
+import {
+  getDepartmentOptionsForCompany,
+  selectCompany,
+  selectDepartment,
+} from '../../services/organizationContext.js'
 
 const papertrailHeaderColor = '#344968'
 const sectionPadding = 2
@@ -106,7 +111,7 @@ function OrganizationAccordion({ id, label, placeholder, options, value, disable
 
 function getInitialSelection(options, activeId) {
   const id = String(activeId ?? '')
-  return options.length > 1 && options.some((option) => option.id === id) ? id : ''
+  return options.some((option) => option.id === id) ? id : ''
 }
 
 function OrganizationSwitcher({
@@ -128,11 +133,28 @@ function OrganizationSwitcher({
   const [error, setError] = useState('')
   const [expandedSection, setExpandedSection] = useState(companyOptions.length > 1 ? 'company' : 'department')
   const toggleSection = (section) => (isExpanded) => setExpandedSection(isExpanded ? section : '')
+  // Hanya department milik company terpilih yang ditawarkan.
+  const visibleDepartmentOptions = getDepartmentOptionsForCompany(departmentOptions, companyId)
   const hasChanges = departmentId !== initialDepartmentId || companyId !== initialCompanyId
+  const canSubmit = hasChanges && Boolean(departmentId || departmentOptions.length === 0)
+
+  const handleCompanyChange = (nextCompanyId) => {
+    const selection = selectCompany(departmentOptions, nextCompanyId, departmentId)
+    setCompanyId(selection.companyId)
+    setDepartmentId(selection.departmentId)
+    setError('')
+  }
+
+  const handleDepartmentChange = (nextDepartmentId) => {
+    const selection = selectDepartment(departmentOptions, companyOptions, nextDepartmentId, companyId)
+    setDepartmentId(selection.departmentId)
+    setCompanyId(selection.companyId)
+    setError('')
+  }
 
   const handleSubmit = async (event) => {
     event.preventDefault()
-    if (!hasChanges || isSwitching) return
+    if (!canSubmit || isSwitching) return
 
     setIsSwitching(true)
     setError('')
@@ -212,20 +234,24 @@ function OrganizationSwitcher({
               disabled={isSwitching}
               expanded={expandedSection === 'company'}
               onToggle={toggleSection('company')}
-              onChange={setCompanyId}
+              onChange={handleCompanyChange}
             />
           ) : null}
           {departmentOptions.length > 1 ? (
             <OrganizationAccordion
               id={`${id}-department`}
               label="Departemen"
-              placeholder="Pilih departemen"
-              options={departmentOptions}
+              placeholder={
+                visibleDepartmentOptions.length > 0
+                  ? 'Pilih departemen'
+                  : 'Tidak ada departemen untuk perusahaan ini'
+              }
+              options={visibleDepartmentOptions}
               value={departmentId}
-              disabled={isSwitching}
+              disabled={isSwitching || visibleDepartmentOptions.length === 0}
               expanded={expandedSection === 'department'}
               onToggle={toggleSection('department')}
-              onChange={setDepartmentId}
+              onChange={handleDepartmentChange}
             />
           ) : null}
           {error ? <Alert severity="error">{error}</Alert> : null}
@@ -259,7 +285,7 @@ function OrganizationSwitcher({
             type="submit"
             variant="contained"
             disableElevation
-            disabled={!hasChanges || isSwitching}
+            disabled={!canSubmit || isSwitching}
             sx={{
               ...actionButtonSx,
               minWidth: { xs: 0, sm: 104 },
