@@ -1,5 +1,6 @@
 const { randomUUID } = require('crypto');
 const TargetBudget = require('../budget/budgetTarget.service');
+const { assertBudgetMatchesPeriod } = require('../budget/budgetPeriod.service');
 
 const frpModel = require('../../models/frp/frp.model');
 const rpModel = require('../../models/rp/rp.model');
@@ -503,7 +504,7 @@ function validateCreatePayload(body = {}) {
   });
 }
 
-async function buildFrpItems(conn, bodyItems = [], currencySnapshot = {}, headerSnapshot = {}) {
+async function buildFrpItems(conn, bodyItems = [], currencySnapshot = {}, headerSnapshot = {}, frpDate = null) {
   const items = [];
   const currencyCode = currencySnapshot.currency_code || 'IDR';
   const exchangeRate = normalizeNumber(currencySnapshot.exchange_rate, 1);
@@ -524,6 +525,7 @@ async function buildFrpItems(conn, bodyItems = [], currencySnapshot = {}, header
       department_id: headerSnapshot.target_department_id || headerSnapshot.department_id,
       class_department_id: headerSnapshot.target_class_department_id || headerSnapshot.class_department_id,
     });
+    assertBudgetMatchesPeriod(budget, frpDate);
 
     const remainingBefore = Number(budget.budget_remaining || 0);
     const remainingAfter = remainingBefore - amountIdr;
@@ -775,7 +777,7 @@ async function createFrp(body = {}, user = {}, req = null) {
 
     const frpId = randomUUID();
 
-    const items = await buildFrpItems(conn, body.items, currencySnapshot, headerSnapshot);
+    const items = await buildFrpItems(conn, body.items, currencySnapshot, headerSnapshot, body.frp_date);
     const documentNumberDepartment = getDocumentNumberDepartmentFromItems(items);
 
     const frpNumber = await generateDocumentNumber(conn, {
@@ -956,7 +958,7 @@ async function updateFrp(id, body = {}, user = {}, req = null) {
     const headerSnapshot = buildHeaderSnapshotFromExistingFrp(frp);
     const selectedTarget = await TargetBudget.resolveTarget(conn, 'FRP', headerSnapshot, body, frp);
     Object.assign(headerSnapshot, TargetBudget.targetFields(selectedTarget));
-    const newItems = await buildFrpItems(conn, body.items, currencySnapshot, headerSnapshot);
+    const newItems = await buildFrpItems(conn, body.items, currencySnapshot, headerSnapshot, body.frp_date);
     const newBudgetDepartment = getDocumentNumberDepartmentFromItems(newItems);
 
     assertBudgetDepartmentNotChanged(oldBudgetDepartment, newBudgetDepartment);

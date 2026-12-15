@@ -15,6 +15,12 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 
 import api from '../../../../services/api.js'
+import {
+  formatPeriod,
+  getBudgetPeriodError,
+  getPeriodFromDate,
+  isBudgetInPeriod,
+} from '../../../../services/budgetPeriod.js'
 import { Copy, Plus, Trash03 } from '../../../layoute/TemplateIcons.jsx'
 import TargetDepartmentField from '../../TargetDepartmentField.jsx'
 import SectionHeader from './SectionHeader.jsx'
@@ -297,6 +303,7 @@ function TabsItems({
   const currencyCode = String(formValues.currency_code || 'IDR').trim().toUpperCase()
   const exchangeRate = toNumber(formValues.exchange_rate || 1)
   const wasOptionsLoadingRef = useRef(isOptionsLoading)
+  const frpPeriod = getPeriodFromDate(formValues.frp_date)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -518,7 +525,13 @@ function TabsItems({
                   formValues.items,
                   budgetOptions,
                   index,
+                ).filter(
+                  // Budget terpilih tetap ada di opsi walau periodenya tidak lagi sesuai.
+                  (option) =>
+                    isBudgetInPeriod(option, frpPeriod) ||
+                    String(option.value) === String(item.budget_id),
                 )
+                const budgetPeriodLabel = formatPeriod(selectedBudgetOption?.period)
                 const hasBudgetGroups = rowBudgetOptions.some((option) => option.group)
                 const budgetAmount = formatRupiah(
                   getBudgetMetaValue(selectedBudgetOption, 'budgetAmount'),
@@ -526,7 +539,9 @@ function TabsItems({
                 const budgetRemaining = formatRupiah(
                   getBudgetMetaValue(selectedBudgetOption, 'budgetRemaining'),
                 )
-                const budgetError = fieldErrors[`items.${index}.budget_id`]
+                const budgetError =
+                  fieldErrors[`items.${index}.budget_id`] ||
+                  getBudgetPeriodError(selectedBudgetOption, formValues.frp_date)
                 const memoError = fieldErrors[`items.${index}.memo`]
                 const quantityError = fieldErrors[`items.${index}.quantity`]
                 const unitPriceError = fieldErrors[`items.${index}.unit_price`]
@@ -552,6 +567,11 @@ function TabsItems({
                         }
                         disabled={isFormDisabled || isBudgetLoading}
                         loading={isOptionsLoading || isBudgetLoading}
+                        noOptionsText={
+                          frpPeriod
+                            ? `Tidak ada budget untuk periode ${formatPeriod(frpPeriod)}.`
+                            : 'Budget tidak ditemukan.'
+                        }
                         onChange={(_, option) =>
                           updateItemValue(index, 'budget_id', option?.value ?? '')
                         }
@@ -578,6 +598,11 @@ function TabsItems({
                             |
                           </Box>
                           Sisa {budgetRemaining || '-'}
+                          {budgetPeriodLabel ? (
+                            <Box component="span" sx={{ display: 'block' }}>
+                              Periode {budgetPeriodLabel}
+                            </Box>
+                          ) : null}
                         </Typography>
                       ) : null}
                     </TableCell>

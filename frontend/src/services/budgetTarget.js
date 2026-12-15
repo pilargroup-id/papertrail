@@ -196,14 +196,11 @@ export function getEligibleBudgetParams(module, requesterInfo, targetOption, can
   return params
 }
 
-/**
- * GET /master/budgets/eligible (semua halaman). Mengembalikan baris budget mentah.
- */
-export async function loadEligibleBudgetRows(params, signal) {
+async function loadAllBudgetPages(fetchPage, params, signal) {
   const rows = []
 
   for (let page = 1; page <= MAX_ELIGIBLE_BUDGET_PAGES; page += 1) {
-    const response = await api.budgets.eligible(
+    const response = await fetchPage(
       { ...params, page, limit: ELIGIBLE_BUDGET_PAGE_LIMIT },
       { signal },
     )
@@ -218,4 +215,18 @@ export async function loadEligibleBudgetRows(params, signal) {
   }
 
   return rows
+}
+
+/**
+ * GET /master/budgets/eligible (semua halaman). Mengembalikan baris budget mentah.
+ */
+export function loadEligibleBudgetRows(params, signal) {
+  return loadAllBudgetPages(api.budgets.eligible, params, signal)
+}
+
+/**
+ * GET /master/budgets (semua halaman). Mengembalikan baris budget mentah.
+ */
+export function loadBudgetRows(params, signal) {
+  return loadAllBudgetPages(api.budgets.list, params, signal)
 }

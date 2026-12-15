@@ -11,6 +11,7 @@ import Typography from '@mui/material/Typography'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 
 import api from '../../../services/api.js'
+import { getBudgetPeriod, getItemsBudgetPeriodError } from '../../../services/budgetPeriod.js'
 import {
   BUDGET_TARGET_MODULES,
   createFallbackTargetResult,
@@ -269,6 +270,7 @@ function mapBudgetOptions(budgets) {
       // item FRP memakai anggaran dari departemen yang sama.
       group: departmentLabel,
       departmentId: departmentId === '' ? '' : String(departmentId),
+      period: getBudgetPeriod(budget),
       meta: {
         budgetAmount,
         budgetRemaining: remaining,
@@ -1404,6 +1406,12 @@ function DialogCreateFrp({
     }
   }, [])
 
+  const itemsBudgetPeriodError = getItemsBudgetPeriodError(
+    formValues.items,
+    budgetOptions,
+    formValues.frp_date,
+  )
+
   const handleSubmit = async (event) => {
     event.preventDefault()
 
@@ -1496,7 +1504,8 @@ function DialogCreateFrp({
       }
     })
 
-    if (Object.keys(nextFieldErrors).length > 0) {
+    // Error periode dihitung langsung dari FRP Date + budget terpilih, jadi tidak disimpan di state.
+    if (Object.keys(nextFieldErrors).length > 0 || itemsBudgetPeriodError) {
       setFieldErrors(nextFieldErrors)
       return
     }
@@ -1683,7 +1692,10 @@ function DialogCreateFrp({
               isOptionsLoading={isOptionsLoading}
               isFormDisabled={isFormDisabled}
               formValues={formValues}
-              fieldErrors={fieldErrors}
+              fieldErrors={{
+                ...fieldErrors,
+                frp_date: fieldErrors.frp_date || itemsBudgetPeriodError,
+              }}
               externalDocumentTypeOptions={externalDocumentTypeOptions}
               frpDocumentTypeDropdownOptions={frpDocumentTypeDropdownOptions}
               attachmentDocumentTypeOptions={attachmentDocumentTypeOptions}

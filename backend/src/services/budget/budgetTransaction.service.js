@@ -18,6 +18,8 @@ async function getBudgetForUpdate(conn, budgetId) {
         b.class_name_snapshot,
         b.class_class_snapshot,
         b.class_code_snapshot,
+        b.period_year,
+        b.period_month,
         b.is_active,
         bt.code AS budget_type_code,
         bt.name AS budget_type_name

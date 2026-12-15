@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { InputAdornment } from '@mui/material'
 
 import api from '../../../services/api.js'
+import { getDepartmentOptionsForCompany } from '../../../services/organizationContext.js'
 import {
   BudgetFieldFull,
   BudgetFieldGrid,
@@ -70,6 +71,7 @@ function mapDepartmentOptions(departments) {
     return {
       value: id,
       label: joinLabel(code, name),
+      companyId: String(getFirstValue(department, ['company_id', 'business_unit_id'])),
       isPrimary: Number(department?.is_primary) === 1,
       meta: { code, name, className },
     }
@@ -106,6 +108,15 @@ function pickDefaultValue(options) {
   return (options.find((option) => option.isPrimary) ?? options[0])?.value ?? ''
 }
 
+/** Department tetap jika masih milik company terpilih, selain itu pakai default company tsb. */
+function pickDepartmentForCompany(departmentOptions, companyId, currentDepartmentId) {
+  const companyDepartments = getDepartmentOptionsForCompany(departmentOptions, String(companyId))
+
+  return (
+    findOption(companyDepartments, currentDepartmentId)?.value ?? pickDefaultValue(companyDepartments)
+  )
+}
+
 function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
   const [formValues, setFormValues] = useState(initialFormValues)
   const [fieldErrors, setFieldErrors] = useState({})
@@ -122,6 +133,14 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
     setFormValues((currentValues) => ({ ...currentValues, [fieldName]: value }))
     setFieldErrors((currentErrors) =>
       currentErrors[fieldName] ? { ...currentErrors, [fieldName]: '' } : currentErrors,
+    )
+  }
+
+  const handleCompanyChange = (companyId) => {
+    updateValue('company_id', companyId)
+    updateValue(
+      'department_id',
+      pickDepartmentForCompany(departmentOptions, companyId, formValues.department_id),
     )
   }
 
@@ -144,13 +163,21 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
         setDepartmentOptions(nextDepartmentOptions)
         setClassOptions(nextClassOptions)
         setBudgetTypeOptions(nextBudgetTypeOptions)
-        setFormValues((currentValues) => ({
-          ...currentValues,
-          company_id: currentValues.company_id || pickDefaultValue(nextCompanyOptions),
-          department_id: currentValues.department_id || pickDefaultValue(nextDepartmentOptions),
-          class_department_id:
-            currentValues.class_department_id || pickDefaultValue(nextClassOptions),
-        }))
+        setFormValues((currentValues) => {
+          const companyId = currentValues.company_id || pickDefaultValue(nextCompanyOptions)
+
+          return {
+            ...currentValues,
+            company_id: companyId,
+            department_id: pickDepartmentForCompany(
+              nextDepartmentOptions,
+              companyId,
+              currentValues.department_id,
+            ),
+            class_department_id:
+              currentValues.class_department_id || pickDefaultValue(nextClassOptions),
+          }
+        })
       } catch (error) {
         if (error.name === 'AbortError') {
           return
@@ -279,6 +306,10 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
   }
 
   const isScopeDisabled = isSubmitting || isOptionsLoading
+  const companyDepartmentOptions = getDepartmentOptionsForCompany(
+    departmentOptions,
+    String(formValues.company_id),
+  )
 
   return (
     <BudgetFormDialog
@@ -323,7 +354,7 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
           loading={isOptionsLoading}
           disabled={isScopeDisabled}
           error={fieldErrors.company_id}
-          onChange={(value) => updateValue('company_id', value)}
+          onChange={handleCompanyChange}
         />
         <BudgetSelectField
           required
@@ -345,9 +376,9 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
           label="Department"
           placeholder="Pilih department"
           loadingText="Memuat department..."
-          noOptionsText="Department aktif tidak ditemukan."
+          noOptionsText="Tidak ada department di company ini."
           value={formValues.department_id}
-          options={departmentOptions}
+          options={companyDepartmentOptions}
           loading={isOptionsLoading}
           disabled={isScopeDisabled}
           error={fieldErrors.department_id}

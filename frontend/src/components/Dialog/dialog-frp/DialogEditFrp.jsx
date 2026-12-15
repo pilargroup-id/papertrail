@@ -9,6 +9,8 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 
 import api from '../../../services/api.js'
+import { getBudgetPeriod, getItemsBudgetPeriodError } from '../../../services/budgetPeriod.js'
+import { loadBudgetRows } from '../../../services/budgetTarget.js'
 import { XClose } from '../../layoute/TemplateIcons.jsx'
 import TabsInformation from './tabs-create-frp/TabsInformation.jsx'
 import TabsItems from './tabs-create-frp/TabsItems.jsx'
@@ -222,6 +224,7 @@ function mapBudgetOptions(budgets) {
     return {
       value: id,
       label: [code, projectName, departmentLabel].filter(Boolean).join(' - '),
+      period: getBudgetPeriod(budget),
       meta: {
         budgetAmount,
         budgetRemaining: remaining,
@@ -553,8 +556,6 @@ function filterBudgetsByRequesterScope(budgets, scopeInfo) {
 
 function getBudgetListParams(scopeInfo, canUseCrossBudget) {
   const params = {
-    page: 1,
-    limit: 200,
     is_active: 1,
   }
 
@@ -1077,13 +1078,10 @@ function DialogEditFrp({
           authUser,
           getRowsFromResponse(budgetAccessRulesResponse),
         )
-        const budgetsResponse = await api.budgets.list(
+        const budgetRows = await loadBudgetRows(
           getBudgetListParams(scopeInfo, canUseCrossBudget),
-          {
-            signal: controller.signal,
-          },
+          controller.signal,
         )
-        const budgetRows = getRowsFromResponse(budgetsResponse)
         const visibleBudgetRows = canUseCrossBudget
           ? budgetRows
           : filterBudgetsByRequesterScope(budgetRows, scopeInfo)
@@ -1200,6 +1198,12 @@ function DialogEditFrp({
     }
   }, [])
 
+  const itemsBudgetPeriodError = getItemsBudgetPeriodError(
+    formValues.items,
+    budgetOptions,
+    formValues.frp_date,
+  )
+
   const handleSubmit = async (event) => {
     event.preventDefault()
 
@@ -1276,7 +1280,8 @@ function DialogEditFrp({
       }
     })
 
-    if (Object.keys(nextFieldErrors).length > 0) {
+    // Error periode dihitung langsung dari FRP Date + budget terpilih, jadi tidak disimpan di state.
+    if (Object.keys(nextFieldErrors).length > 0 || itemsBudgetPeriodError) {
       setFieldErrors(nextFieldErrors)
       return
     }
@@ -1448,7 +1453,10 @@ function DialogEditFrp({
             isOptionsLoading={isOptionsLoading}
             isFormDisabled={isFormDisabled}
             formValues={formValues}
-            fieldErrors={fieldErrors}
+            fieldErrors={{
+              ...fieldErrors,
+              frp_date: fieldErrors.frp_date || itemsBudgetPeriodError,
+            }}
             externalDocumentTypeOptions={externalDocumentTypeOptions}
             frpDocumentTypeDropdownOptions={frpDocumentTypeDropdownOptions}
             attachmentDocumentTypeOptions={attachmentDocumentTypeOptions}
