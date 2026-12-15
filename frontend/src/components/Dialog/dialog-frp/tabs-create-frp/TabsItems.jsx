@@ -295,6 +295,9 @@ function TabsItems({
   // Opsional: { options, value, isLocked, isLoading, error, onChange }.
   // Jika tidak dikirim, field Target Department tidak ditampilkan.
   targetDepartment = null,
+  // Opsional: { options, selected, error, onChange }. Menyaring pilihan budget per periode.
+  // Jika tidak dikirim, field Periode disembunyikan dan budget mengikuti bulan FRP Date.
+  budgetPeriod = null,
 }) {
   const [currencyOptions, setCurrencyOptions] = useState(fallbackCurrencyOptions)
   const [isCurrenciesLoading, setIsCurrenciesLoading] = useState(false)
@@ -303,7 +306,7 @@ function TabsItems({
   const currencyCode = String(formValues.currency_code || 'IDR').trim().toUpperCase()
   const exchangeRate = toNumber(formValues.exchange_rate || 1)
   const wasOptionsLoadingRef = useRef(isOptionsLoading)
-  const frpPeriod = getPeriodFromDate(formValues.frp_date)
+  const filterPeriod = budgetPeriod?.selected?.period ?? getPeriodFromDate(formValues.frp_date)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -472,19 +475,62 @@ function TabsItems({
       />
 
       <Stack spacing={2}>
-        {targetDepartment ? (
-          <TargetDepartmentField
-            options={targetDepartment.options ?? []}
-            value={targetDepartment.value}
-            isLocked={targetDepartment.isLocked}
-            isLoading={isOptionsLoading || targetDepartment.isLoading}
-            disabled={isFormDisabled}
-            error={targetDepartment.error}
-            onChange={targetDepartment.onChange}
-            label={targetDepartment.label}
-            placeholder={targetDepartment.placeholder}
-            helperText={targetDepartment.helperText}
-          />
+        {targetDepartment || budgetPeriod ? (
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' },
+              gap: 2,
+            }}
+          >
+            {targetDepartment ? (
+              <TargetDepartmentField
+                options={targetDepartment.options ?? []}
+                value={targetDepartment.value}
+                isLocked={targetDepartment.isLocked}
+                isLoading={isOptionsLoading || targetDepartment.isLoading}
+                disabled={isFormDisabled}
+                error={targetDepartment.error}
+                onChange={targetDepartment.onChange}
+                label={targetDepartment.label}
+                placeholder={targetDepartment.placeholder}
+                helperText={targetDepartment.helperText}
+                sx={{ maxWidth: 'none' }}
+              />
+            ) : null}
+
+            {budgetPeriod ? (
+              <Autocomplete
+                slots={autocompleteSlots}
+                slotProps={autocompleteSlotProps}
+                fullWidth
+                size="small"
+                disableClearable
+                options={budgetPeriod.options}
+                value={budgetPeriod.selected}
+                getOptionLabel={(option) => option?.label ?? ''}
+                isOptionEqualToValue={(option, value) => option.value === value?.value}
+                disabled={isFormDisabled || isBudgetLoading}
+                loading={isOptionsLoading || isBudgetLoading}
+                noOptionsText="Periode budget tidak ditemukan."
+                onChange={(_, option) => budgetPeriod.onChange(option)}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label="Periode"
+                    placeholder={
+                      isOptionsLoading || isBudgetLoading ? 'Memuat periode...' : 'Pilih periode'
+                    }
+                    error={Boolean(budgetPeriod.error)}
+                    helperText={
+                      budgetPeriod.error ||
+                      'Default bulan FRP Date. Menggantinya akan mengosongkan budget item di luar periode ini.'
+                    }
+                  />
+                )}
+              />
+            ) : null}
+          </Box>
         ) : null}
 
         <TableContainer
@@ -528,7 +574,7 @@ function TabsItems({
                 ).filter(
                   // Budget terpilih tetap ada di opsi walau periodenya tidak lagi sesuai.
                   (option) =>
-                    isBudgetInPeriod(option, frpPeriod) ||
+                    isBudgetInPeriod(option, filterPeriod) ||
                     String(option.value) === String(item.budget_id),
                 )
                 const budgetPeriodLabel = formatPeriod(selectedBudgetOption?.period)
@@ -568,8 +614,8 @@ function TabsItems({
                         disabled={isFormDisabled || isBudgetLoading}
                         loading={isOptionsLoading || isBudgetLoading}
                         noOptionsText={
-                          frpPeriod
-                            ? `Tidak ada budget untuk periode ${formatPeriod(frpPeriod)}.`
+                          filterPeriod
+                            ? `Tidak ada budget untuk periode ${formatPeriod(filterPeriod)}.`
                             : 'Budget tidak ditemukan.'
                         }
                         onChange={(_, option) =>

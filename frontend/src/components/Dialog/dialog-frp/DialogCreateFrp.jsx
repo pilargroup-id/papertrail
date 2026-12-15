@@ -11,7 +11,15 @@ import Typography from '@mui/material/Typography'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 
 import api from '../../../services/api.js'
-import { getBudgetPeriod, getItemsBudgetPeriodError } from '../../../services/budgetPeriod.js'
+import {
+  formatPeriod,
+  getBudgetPeriod,
+  getBudgetPeriodOptions,
+  getItemsBudgetPeriodError,
+  getPeriodFromDate,
+  getPeriodKey,
+  isBudgetInPeriod,
+} from '../../../services/budgetPeriod.js'
 import {
   BUDGET_TARGET_MODULES,
   createFallbackTargetResult,
@@ -679,6 +687,8 @@ function DialogCreateFrp({
   const [canSwitchTarget, setCanSwitchTarget] = useState(false)
   const [isBudgetLoading, setIsBudgetLoading] = useState(false)
   const [budgetScopeError, setBudgetScopeError] = useState('')
+  // Periode yang dipilih manual ('YYYY-MM'); kosong = mengikuti bulan FRP Date.
+  const [selectedPeriodKey, setSelectedPeriodKey] = useState('')
   const attachmentFilesRef = useRef([])
   const baselineFormValuesRef = useRef(null)
   const draftUserIdRef = useRef('')
@@ -725,6 +735,7 @@ function DialogCreateFrp({
     setCanSwitchTarget(false)
     setIsBudgetLoading(false)
     setBudgetScopeError('')
+    setSelectedPeriodKey('')
     setRequesterOrganization(initialRequesterOrganization)
     setIsSwitchingOrganization(false)
     setOrganizationError('')
@@ -826,6 +837,25 @@ function DialogCreateFrp({
     reloadBudgetsForTarget(option)
   }
 
+  const handleBudgetPeriodChange = (option) => {
+    if (!option) {
+      return
+    }
+
+    setSelectedPeriodKey(option.value)
+    // Budget item di luar periode terpilih dikosongkan; yang masih sesuai dipertahankan.
+    setFormValues((currentValues) => ({
+      ...currentValues,
+      items: currentValues.items.map((item) => {
+        const budgetOption = budgetOptions.find(
+          (currentOption) => String(currentOption.value) === String(item.budget_id),
+        )
+
+        return isBudgetInPeriod(budgetOption, option.period) ? item : { ...item, budget_id: '' }
+      }),
+    }))
+  }
+
   const handleClose = () => {
     resetDialogState()
     onClose?.()
@@ -890,6 +920,7 @@ function DialogCreateFrp({
     clearFormDraft(FORM_DRAFT_KEYS.FRP_CREATE, draftUserIdRef.current)
     baselineFormValuesRef.current = serializeFormValues(initialValues)
     setFormValues(initialValues)
+    setSelectedPeriodKey('')
     setFieldErrors({})
     setRestoredDraft(null)
     setAttachmentDraft((currentDraft) => ({
@@ -899,6 +930,11 @@ function DialogCreateFrp({
   }
 
   const updateValue = (fieldName, value) => {
+    if (fieldName === 'frp_date') {
+      // Periode kembali mengikuti bulan FRP Date yang baru.
+      setSelectedPeriodKey('')
+    }
+
     setFormValues((currentValues) => ({
       ...currentValues,
       [fieldName]: value,
@@ -1412,6 +1448,18 @@ function DialogCreateFrp({
     formValues.frp_date,
   )
 
+  const frpPeriod = getPeriodFromDate(formValues.frp_date)
+  const budgetPeriodOptions = getBudgetPeriodOptions(budgetOptions, frpPeriod)
+  // Pilihan manual yang tidak ada lagi (mis. setelah ganti divisi) kembali ke periode FRP Date.
+  const activePeriodOption =
+    budgetPeriodOptions.find((option) => option.value === selectedPeriodKey) ??
+    budgetPeriodOptions.find((option) => option.value === getPeriodKey(frpPeriod)) ??
+    null
+  const budgetPeriodError =
+    activePeriodOption && frpPeriod && activePeriodOption.value !== getPeriodKey(frpPeriod)
+      ? `FRP Date masih ${formatPeriod(frpPeriod)}. Ubah ke ${activePeriodOption.label} agar FRP bisa dikirim.`
+      : ''
+
   const handleSubmit = async (event) => {
     event.preventDefault()
 
@@ -1772,6 +1820,12 @@ function DialogCreateFrp({
                 helperText: canSwitchTarget
                   ? 'Default divisi Anda. Budget item mengikuti divisi ini; menggantinya akan mengosongkan budget item.'
                   : 'Mengikuti divisi aktif Anda (tidak memiliki akses CROSS_BUDGET).',
+              }}
+              budgetPeriod={{
+                options: budgetPeriodOptions,
+                selected: activePeriodOption,
+                error: budgetPeriodError,
+                onChange: handleBudgetPeriodChange,
               }}
               updateValue={updateValue}
               updateItemValue={updateItemValue}

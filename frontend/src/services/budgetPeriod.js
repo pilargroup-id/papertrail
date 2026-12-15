@@ -49,6 +49,31 @@ export function isBudgetInPeriod(option, period) {
   )
 }
 
+/** { year: 2026, month: 12 } -> '2026-12'; kosong jika tahun/bulan tidak lengkap. */
+export function getPeriodKey(period) {
+  return period?.year && period?.month
+    ? `${period.year}-${String(period.month).padStart(2, '0')}`
+    : ''
+}
+
+/**
+ * Pilihan periode dari budget eligible (terbaru dulu). Periode FRP Date selalu disertakan
+ * walau belum ada budget-nya, karena itu nilai default field Periode.
+ */
+export function getBudgetPeriodOptions(budgetOptions, frpPeriod) {
+  const periodsByKey = new Map()
+
+  ;[frpPeriod, ...budgetOptions.map((option) => option.period)].forEach((period) => {
+    const key = getPeriodKey(period)
+
+    if (key && !periodsByKey.has(key)) {
+      periodsByKey.set(key, { value: key, label: formatPeriod(period), period })
+    }
+  })
+
+  return [...periodsByKey.values()].sort((a, b) => b.value.localeCompare(a.value))
+}
+
 export function getBudgetPeriodError(option, dateValue) {
   const period = getPeriodFromDate(dateValue)
 
