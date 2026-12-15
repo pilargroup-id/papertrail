@@ -9,15 +9,6 @@ import MobileTabsInformation from './tabs-edit-mobile/TabsInformation.jsx'
 import MobileTabsItems from './tabs-edit-mobile/TabsItems.jsx'
 import MobileTabsVendor from './tabs-edit-mobile/TabsVendor.jsx'
 
-const getTodayDateValue = () => {
-  const today = new Date()
-  const year = today.getFullYear()
-  const month = String(today.getMonth() + 1).padStart(2, '0')
-  const date = String(today.getDate()).padStart(2, '0')
-
-  return `${year}-${month}-${date}`
-}
-
 const editInitialItem = () => ({
   budget_id: '',
   memo: '',
@@ -36,7 +27,7 @@ function isPositiveIntegerInput(value) {
 const editInitialFormValues = () => ({
   department_id: '',
   class_department_id: '',
-  date_required: getTodayDateValue(),
+  date_required: '',
   description: '',
   vendor_id: '',
   payment_category_id: '',
@@ -261,9 +252,7 @@ function mapRpToFormValues(rp) {
   return {
     department_id: getFirstValue(rp, ['department_id', 'departmentId'], ''),
     class_department_id: getFirstValue(rp, ['class_department_id', 'classDepartmentId'], ''),
-    date_required: formatDateInputValue(
-      getFirstValue(rp, ['date_required', 'dateRequired', 'created_at'], getTodayDateValue()),
-    ),
+    date_required: formatDateInputValue(getFirstValue(rp, ['date_required', 'dateRequired'])),
     description: getFirstValue(rp, ['description'], ''),
     vendor_id: getFirstValue(rp, ['vendor_id', 'vendorId'], ''),
     payment_category_id: getFirstValue(
@@ -656,7 +645,7 @@ function MobileScreenEditRp({
     })
 
     if (!formValues.date_required) {
-      nextFieldErrors.date_required = 'RP Date wajib diisi.'
+      nextFieldErrors.date_required = 'Tanggal dibutuhkan wajib diisi.'
     }
 
     if (!formValues.description.trim()) {

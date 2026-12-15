@@ -19,7 +19,7 @@ import {
   canAccessFrpButton,
   canCurrentUserApproveRp,
   canCurrentUserDestinationCheckRp,
-  canCurrentUserEditFrp,
+  canCurrentUserEditRp,
   canCurrentUserRejectFrp,
   canCurrentUserRevertFrp,
   getRpFrpConversionStatus,
@@ -546,11 +546,7 @@ function DataTableRp({
           buttonComponent: EditActionButton,
           mobileButtonComponent: MobileButtonEditRp,
           mobilePlacement: 'header-start',
-          hidden: (rp, index) =>
-            !canCurrentUserEditFrp(rp, currentUser) ||
-            getFrpStatusValue(rp) === 'APPROVED' ||
-            (typeof onCheckData === 'function' &&
-              !isCheckDataActionHidden(rp, index, currentUser, canCheckData)),
+          hidden: (rp) => !canCurrentUserEditRp(rp, currentUser),
           onClick: onEdit,
         }
       : null,

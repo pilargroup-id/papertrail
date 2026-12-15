@@ -4,7 +4,6 @@ import api from '../../services/api.js';
 import {
   canCurrentUserApproveRp,
   canCurrentUserDestinationCheckRp,
-  canCurrentUserEditFrp,
   canCurrentUserRejectRp,
   isManagerUser,
 } from '../../components/table/rp/rp-button-access.js';
@@ -500,11 +499,11 @@ function RpPage(props) {
       setBudgetType((currentVendors) =>
         updateVendorRecord(currentVendors, updatedVendor.id, updatedVendor),
       )
-    } else if (selectedBudgetType?.id !== undefined && selectedBudgetType?.id !== null) {
-      setReloadToken((currentValue) => currentValue + 1)
-    } else if (selectedMobileEditFrp?.id !== undefined && selectedMobileEditFrp?.id !== null) {
-      setReloadToken((currentValue) => currentValue + 1)
     }
+
+    // Respons update hanya berisi id, nomor, status, dan total. Muat ulang daftar agar kolom lain
+    // (tanggal dibutuhkan, vendor, deskripsi, dll.) ikut menampilkan nilai terbaru.
+    setReloadToken((currentValue) => currentValue + 1)
 
     closeEditDialog()
     closeMobileEditPage()
@@ -515,9 +514,10 @@ function RpPage(props) {
 
     if (checkedRp?.id !== undefined && checkedRp?.id !== null) {
       setBudgetType((currentRp) => updateVendorRecord(currentRp, checkedRp.id, checkedRp))
-    } else if (selectedCheckDataRp?.id !== undefined && selectedCheckDataRp?.id !== null) {
-      setReloadToken((currentValue) => currentValue + 1)
     }
+
+    // Sama seperti edit: respons check data tidak memuat vendor/deskripsi yang diubah checker.
+    setReloadToken((currentValue) => currentValue + 1)
 
     closeCheckDataDialog()
   }
@@ -875,9 +875,6 @@ function RpPage(props) {
                 action.key === 'edit'
                   ? {
                       ...action,
-                      // Baris yang bisa di-check memakai tombol Check Data di posisi yang sama.
-                      hidden: (rp) => canCurrentUserDestinationCheckRp(rp, currentUser),
-                      disabled: (rp) => !canCurrentUserEditFrp(rp, currentUser),
                       onClick: openMobileEditPage,
                     }
                   : action,

@@ -44,7 +44,7 @@ function MobileTabsInformation({
       </div>
       <div className="register-user-popup__field">
         <TextField
-          label="RP Date"
+          label="Tanggal Dibutuhkan"
           type="date"
           value={formValues.date_required}
           leftIcon={Calendar01}

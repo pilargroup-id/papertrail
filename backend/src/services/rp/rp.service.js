@@ -1682,8 +1682,12 @@ async function updateRp(id, body = {}, user = {}, req = null) {
       throw new Error('RP tidak ditemukan.');
     }
 
+    if (rp.status !== 'PENDING_REQUESTER_MANAGER') {
+      throw new Error('RP tidak dapat diubah karena sudah diproses. RP hanya dapat diubah sebelum disetujui manajer pemohon.');
+    }
+
     if (!canEditRp(user, rp)) {
-      throw new Error('Hanya pembuat RP atau IT SuperUser yang dapat mengubah RP ini.');
+      throw new Error('Hanya pembuat RP atau user IT yang dapat mengubah RP ini.');
     }
 
     const oldItems = await rpModel.getRpItems(conn, id);

@@ -444,11 +444,11 @@ function FrpPage(props) {
       setBudgetType((currentVendors) =>
         updateVendorRecord(currentVendors, updatedVendor.id, updatedVendor),
       )
-    } else if (selectedBudgetType?.id !== undefined && selectedBudgetType?.id !== null) {
-      setReloadToken((currentValue) => currentValue + 1)
-    } else if (selectedMobileEditFrp?.id !== undefined && selectedMobileEditFrp?.id !== null) {
-      setReloadToken((currentValue) => currentValue + 1)
     }
+
+    // Respons update hanya berisi id, nomor, status, dan total. Muat ulang daftar agar kolom lain
+    // ikut menampilkan nilai terbaru.
+    setReloadToken((currentValue) => currentValue + 1)
 
     closeEditDialog()
     closeMobileEditPage()

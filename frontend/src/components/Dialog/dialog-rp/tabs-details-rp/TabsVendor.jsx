@@ -2,6 +2,15 @@ import DetailFields from '../../details/DetailFields.jsx'
 import DetailSection from '../../details/DetailSection.jsx'
 import { getFirstValue } from './detailRpUtils.jsx'
 
+// Catatan checker tersimpan di log approval, bukan di header RP. Log terurut dari yang terlama,
+// jadi ambil yang terakhir jika RP pernah dicek lebih dari sekali.
+function getCheckerNotes(rpDetail) {
+  const logs = Array.isArray(rpDetail?.approval_logs) ? rpDetail.approval_logs : []
+  const checkLogs = logs.filter((log) => log?.action === 'DESTINATION_CHECK')
+
+  return getFirstValue(checkLogs[checkLogs.length - 1], ['notes'])
+}
+
 function TabsVendor({ rpDetail }) {
   const vendorFields = [
     {
@@ -52,7 +61,7 @@ function TabsVendor({ rpDetail }) {
     },
     {
       label: 'Catatan dari Checker',
-      value: getFirstValue(rpDetail, ['notes']),
+      value: getCheckerNotes(rpDetail),
       fullWidth: true,
     },
   ]

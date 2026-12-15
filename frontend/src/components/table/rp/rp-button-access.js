@@ -1,6 +1,5 @@
 import {
   canAccessFrpButton,
-  canCurrentUserEditFrp,
   getFrpButtonAccessRole,
   isCrossDepartmentDocument,
   isItStaffUser,
@@ -195,7 +194,17 @@ function canDestinationManagerApprove(rp, currentUser) {
   )
 }
 
-export { canAccessFrpButton, canCurrentUserEditFrp, getFrpButtonAccessRole, isItStaffUser, isManagerUser }
+export { canAccessFrpButton, getFrpButtonAccessRole, isItStaffUser, isManagerUser }
+
+// Harus sama dengan canEditRp di backend/src/services/rp/rp.service.js: pembuat RP (termasuk
+// manager) atau user IT, selama RP belum disetujui manager pemohon.
+export function canCurrentUserEditRp(rp, currentUser) {
+  if (getRpStatusValue(rp) !== 'PENDING_REQUESTER_MANAGER') {
+    return false
+  }
+
+  return isRpCreator(currentUser, rp) || isItStaffUser(currentUser)
+}
 
 export function canCurrentUserApproveRp(rp, currentUser) {
   if (!canAccessFrpButton(currentUser, 'approve') || isRpCreator(currentUser, rp)) {
