@@ -51,7 +51,7 @@ function TabsVendor({ rpDetail }) {
       value: getFirstValue(rpDetail, ['vendor_source', 'vendorSource']),
     },
     {
-      label: 'Notes',
+      label: 'Catatan dari Checker',
       value: getFirstValue(rpDetail, ['notes']),
       fullWidth: true,
     },
