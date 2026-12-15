@@ -8,8 +8,6 @@ import {
   isBlankValue,
 } from '../../components/Dialog/dialog-rp/tabs-details-rp/detailRpUtils.jsx'
 
-const MIN_ITEM_ROWS = 18
-
 const HTML_ESCAPE_MAP = {
   '&': '&amp;',
   '<': '&lt;',
@@ -138,7 +136,7 @@ function formatCellNumber(value) {
 }
 
 function buildItemsRowsHtml(items) {
-  const itemRows = items.map((item, index) => {
+  return items.map((item, index) => {
     const projectName = getFirstValue(item, ['budget_project_name_snapshot'], '')
     const budgetCode = getFirstValue(item, ['budget_code_snapshot'], '')
     const memo = getFirstValue(item, ['memo'], '')
@@ -156,31 +154,28 @@ function buildItemsRowsHtml(items) {
         <td class="rp-print__num">${formatCellNumber(getFirstValue(item, ['amount'], ''))}</td>
       </tr>
     `
-  })
-
-  const fillerCount = Math.max(MIN_ITEM_ROWS - items.length, 0)
-  const fillerRows = Array.from(
-    { length: fillerCount },
-    () => `<tr class="rp-print__filler">${'<td></td>'.repeat(8)}</tr>`,
-  )
-
-  return [...itemRows, ...fillerRows].join('')
+  }).join('')
 }
 
 const PRINT_STYLES = `
   * { box-sizing: border-box; }
-  @page { size: A4 landscape; margin: 0; }
+  @page {
+    size: A4 landscape;
+    margin: 8mm 10mm;
+    @top-center { content: ''; }
+    @bottom-center { content: ''; }
+  }
   html, body {
     margin: 0;
     padding: 0;
   }
   body {
-    padding: 8mm 10mm;
     font-family: 'Segoe UI', Arial, sans-serif;
     color: #1a1a1a;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+  @media screen { body { padding: 8mm 10mm; } }
   .rp-print {
     border: 1px solid #1a1a1a;
     padding: 10px 12px;
@@ -230,7 +225,7 @@ const PRINT_STYLES = `
   .rp-print__notes { margin-top: 8px; }
   .rp-print__notes .rp-print__value { white-space: pre-wrap; }
 
-  .rp-print__items { margin-top: 12px; }
+  .rp-print__items { margin-top: 12px; break-after: avoid; }
   table.rp-print__table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   .rp-print__table th, .rp-print__table td {
     border: 1px solid #1a1a1a;
@@ -243,6 +238,8 @@ const PRINT_STYLES = `
   .rp-print__table th { font-weight: 400; text-align: center; }
   .rp-print__table thead { display: table-header-group; }
   .rp-print__table tr { page-break-inside: avoid; }
+  .rp-print__table tbody tr:last-child { break-after: avoid; }
+  .rp-print__table tfoot { display: table-row-group; }
   .rp-print__table tfoot td { border-left: 0; border-right: 0; }
   .rp-print__table tfoot td:first-child { border-left: 1px solid #1a1a1a; }
   .rp-print__table tfoot td:last-child { border-left: 1px solid #1a1a1a; border-right: 1px solid #1a1a1a; }
@@ -251,9 +248,9 @@ const PRINT_STYLES = `
   .rp-print__center { text-align: center; }
   .rp-print__break { word-break: break-all; }
 
-  .rp-print__approval-section {
+  .rp-print__closing {
     margin-top: 12px;
-    page-break-inside: avoid;
+    break-inside: avoid;
   }
   .rp-print__approval {
     display: grid;
@@ -383,14 +380,14 @@ function buildPrintHtml({ rpDetail, items }) {
         </table>
       </section>
 
-      <section class="rp-print__approval-section">
+      <div class="rp-print__closing">
         ${buildApprovalHtml(buildApprovalColumns(rpDetail))}
-      </section>
 
-      <footer class="rp-print__footer">
-        <div>Dicetak pada ${escapeHtml(printedAt)}</div>
-        <div>Papertrail &bull; Dokumen ini dihasilkan otomatis oleh sistem</div>
-      </footer>
+        <footer class="rp-print__footer">
+          <div>Dicetak pada ${escapeHtml(printedAt)}</div>
+          <div>Papertrail &bull; Dokumen ini dihasilkan otomatis oleh sistem</div>
+        </footer>
+      </div>
     </div>
   </body>
 </html>`

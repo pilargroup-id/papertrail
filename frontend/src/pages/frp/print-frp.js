@@ -147,8 +147,6 @@ export function getFrpItemsFromResponse(response) {
   return []
 }
 
-const MIN_ITEM_ROWS = 18
-
 function buildInfoRowHtml(label, value, modifier = '') {
   return `
     <div class="frp-print__row${modifier ? ` frp-print__row--${modifier}` : ''}">
@@ -287,9 +285,7 @@ function buildChecklistHtml(frpDetail, documentTypes) {
 }
 
 function buildItemsRowsHtml(items) {
-  const list = Array.isArray(items) ? items : []
-
-  const itemRows = list.map((item) => {
+  return items.map((item) => {
     const memo = getFirstValue(item, ['memo'], '')
     const budgetCode = getFirstValue(item, ['budget_code_snapshot', 'budget_id'], '')
     const amount = getFirstValue(item, ['amount'], '')
@@ -301,15 +297,7 @@ function buildItemsRowsHtml(items) {
         <td class="frp-print__num">${isBlankValue(amount) ? '' : escapeHtml(formatNumber(amount))}</td>
       </tr>
     `
-  })
-
-  const fillerCount = Math.max(MIN_ITEM_ROWS - list.length, 0)
-  const fillerRows = Array.from(
-    { length: fillerCount },
-    () => '<tr class="frp-print__filler"><td></td><td></td><td></td></tr>',
-  )
-
-  return [...itemRows, ...fillerRows].join('')
+  }).join('')
 }
 
 function sumItemsAmount(items) {
@@ -340,18 +328,23 @@ function buildSignatureHtml({ label }) {
 
 const PRINT_STYLES = `
   * { box-sizing: border-box; }
-  @page { size: A4 portrait; margin: 0; }
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+    @top-center { content: ''; }
+    @bottom-center { content: ''; }
+  }
   html, body {
     margin: 0;
     padding: 0;
   }
   body {
-    padding: 10mm;
     font-family: 'Segoe UI', Arial, sans-serif;
     color: #1a1a1a;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+  @media screen { body { padding: 10mm; } }
   .frp-print {
     border: 1px solid #1a1a1a;
     padding: 10px 12px;
@@ -475,22 +468,27 @@ const PRINT_STYLES = `
   .frp-print__table th { font-weight: 400; text-align: center; }
   .frp-print__table thead { display: table-header-group; }
   .frp-print__table tr { page-break-inside: avoid; }
+  .frp-print__table tbody tr:last-child { break-after: avoid; }
+  .frp-print__table tfoot { display: table-row-group; }
   .frp-print__table tfoot td { border-left: 0; border-right: 0; }
   .frp-print__table tfoot td:first-child { border-left: 1px solid #1a1a1a; }
   .frp-print__table tfoot td:last-child { border-left: 1px solid #1a1a1a; border-right: 1px solid #1a1a1a; }
   .frp-print__table tfoot .frp-print__currency { text-align: center; }
   .frp-print__num { text-align: right; }
 
-  .frp-print__description { margin-top: 20px; }
+  .frp-print__description { margin-top: 20px; break-after: avoid; }
   .frp-print__description .frp-print__value { min-height: 56px; white-space: pre-wrap; }
 
+  .frp-print__closing {
+    margin-top: 12px;
+    break-inside: avoid;
+  }
   .frp-print__signatures {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 10px;
     row-gap: 8px;
-    margin: 12px 0 0 135px;
-    page-break-inside: avoid;
+    margin-left: 135px;
   }
   .frp-print__party,
   .frp-print__sign {
@@ -511,9 +509,7 @@ const PRINT_STYLES = `
     line-height: 1.5;
     min-height: 18px;
     text-align: center;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   .frp-print__party { grid-column: 1; }
   .frp-print__sign { grid-column: 2; grid-row: 1 / span 2; }
@@ -572,7 +568,7 @@ function buildPrintHtml({ frpDetail, items, documentTypes }) {
     ['Company Name', getFirstValue(frpDetail, ['company_name_snapshot', 'company_name'])],
     ['Divisi', getFirstValue(frpDetail, ['department_name_snapshot', 'department_name'])],
     ['Diminta oleh', requestedBy],
-    ['Untuk kebutuhan', getFirstValue(frpDetail, ['class_name_snapshot', 'class_name'])],
+    ['Cost Division', getFirstValue(frpDetail, ['class_name_snapshot', 'class_name'])],
     ['Internal PO Number', getFirstValue(frpDetail, ['internal_po_number', 'internal_po_number_snapshot'])],
     [
       'Ext Doc Type',
@@ -674,16 +670,18 @@ function buildPrintHtml({ frpDetail, items, documentTypes }) {
         </div>
       </section>
 
-      <section class="frp-print__signatures">
-        ${buildPartyHtml({ label: 'Request By', name: requestedBy })}
-        ${buildPartyHtml({ label: 'Approved By', name: approvedBy })}
-        ${buildSignatureHtml({ label: 'Finance Approval By' })}
-      </section>
+      <div class="frp-print__closing">
+        <section class="frp-print__signatures">
+          ${buildPartyHtml({ label: 'Request By', name: requestedBy })}
+          ${buildPartyHtml({ label: 'Approved By', name: approvedBy })}
+          ${buildSignatureHtml({ label: 'Finance Approval By' })}
+        </section>
 
-      <footer class="frp-print__footer">
-        <div>Dicetak pada ${escapeHtml(printedAt)}</div>
-        <div>Papertrail &bull; Dokumen ini dihasilkan otomatis oleh sistem</div>
-      </footer>
+        <footer class="frp-print__footer">
+          <div>Dicetak pada ${escapeHtml(printedAt)}</div>
+          <div>Papertrail &bull; Dokumen ini dihasilkan otomatis oleh sistem</div>
+        </footer>
+      </div>
     </div>
   </body>
 </html>`
