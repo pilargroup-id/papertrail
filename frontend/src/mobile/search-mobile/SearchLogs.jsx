@@ -29,7 +29,7 @@ function SearchLogs({ children, searchProps, variant = 'mobile' }) {
           />
         </label>
 
-        {children ? <div className="mobile-frp-search__action">{children}</div> : null}
+        {children ? <div className="mobile-frp-search__action" style={{ minWidth: 0 }}>{children}</div> : null}
       </div>
     </div>
   )

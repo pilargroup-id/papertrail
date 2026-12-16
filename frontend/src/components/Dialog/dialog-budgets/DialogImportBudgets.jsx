@@ -12,8 +12,6 @@ import {
   DialogContent,
   IconButton,
   Stack,
-  ToggleButton,
-  ToggleButtonGroup,
   Typography,
 } from '@mui/material'
 
@@ -21,26 +19,10 @@ import api from '../../../services/api.js'
 
 const DATA_EXCHANGE_GROUP = 'budget'
 const DATA_EXCHANGE_OPTIONS = { sheet: 'Budgets' }
+// Backend menentukan tiap baris dari budget_code: belum terdaftar = ditambahkan, sudah terdaftar = diperbarui.
+const IMPORT_MODE = 'UPSERT'
 const MAX_FILE_SIZE = 8 * 1024 * 1024
 const MAX_VISIBLE_ERRORS = 8
-
-const modeOptions = [
-  {
-    value: 'INSERT_ONLY',
-    label: 'Tambah baru',
-    hint: 'Import dibatalkan bila ada data yang sudah terdaftar.',
-  },
-  {
-    value: 'SKIP_DUPLICATES',
-    label: 'Lewati duplikat',
-    hint: 'Data yang sudah terdaftar dilewati, sisanya tetap diimport.',
-  },
-  {
-    value: 'UPSERT',
-    label: 'Tambah & perbarui',
-    hint: 'Budget code yang sudah terdaftar diperbarui, sisanya ditambahkan. Untuk memperbarui, cukup isi budget_code dan kolom yang ingin diubah.',
-  },
-]
 
 // Pesan perlindungan saldo dari backend (validate maupun pengecekan ulang saat import).
 const balanceErrorRules = [
@@ -137,6 +119,7 @@ function SectionLabel({ children }) {
 
 function ValidationReport({ report, errors }) {
   const hiddenErrorCount = Math.max(0, errors.length - MAX_VISIBLE_ERRORS)
+  const updateCount = report.reduce((total, item) => total + (Number(item.update) || 0), 0)
 
   return (
     <Stack spacing={1.5}>
@@ -164,8 +147,7 @@ function ValidationReport({ report, errors }) {
               <th scope="col">Sheet</th>
               <th scope="col">Total</th>
               <th scope="col">Baru</th>
-              <th scope="col">Diperbarui</th>
-              <th scope="col">Dilewati</th>
+              <th scope="col">Sudah terdaftar</th>
             </tr>
           </thead>
           <tbody>
@@ -175,7 +157,6 @@ function ValidationReport({ report, errors }) {
                 <td>{item.total}</td>
                 <td>{item.insert}</td>
                 <td>{item.update ?? 0}</td>
-                <td>{item.skip}</td>
               </tr>
             ))}
           </tbody>
@@ -199,9 +180,17 @@ function ValidationReport({ report, errors }) {
           )}
         </Alert>
       ) : (
-        <Alert severity="success">
-          File valid dan siap diimport. Saldo dan akses dicek ulang saat import dijalankan.
-        </Alert>
+        <>
+          <Alert severity="success">
+            File valid dan siap diimport. Saldo dan akses dicek ulang saat import dijalankan.
+          </Alert>
+          {updateCount > 0 && (
+            <Alert severity="warning">
+              {updateCount} budget sudah terdaftar dan akan diperbarui sesuai isi file. Baris tanpa perubahan
+              dilewati.
+            </Alert>
+          )}
+        </>
       )}
     </Stack>
   )
@@ -211,7 +200,6 @@ function DialogImportBudgets({ onClose, onImported }) {
   const titleId = useId()
   const inputRef = useRef(null)
   const busy = useRef(false)
-  const [mode, setMode] = useState(modeOptions[0].value)
   const [file, setFile] = useState(null)
   const [fileError, setFileError] = useState('')
   const [isDragging, setIsDragging] = useState(false)
@@ -221,7 +209,6 @@ function DialogImportBudgets({ onClose, onImported }) {
 
   const isBusy = status !== 'idle'
   const isValid = Boolean(validation?.valid)
-  const activeMode = modeOptions.find((option) => option.value === mode)
 
   const resetResult = () => {
     setValidation(null)
@@ -288,7 +275,7 @@ function DialogImportBudgets({ onClose, onImported }) {
 
     if (!isValid) {
       runTask('validating', async () => {
-        const response = await api.dataExchange.validate(DATA_EXCHANGE_GROUP, file, mode, DATA_EXCHANGE_OPTIONS)
+        const response = await api.dataExchange.validate(DATA_EXCHANGE_GROUP, file, IMPORT_MODE, DATA_EXCHANGE_OPTIONS)
         const payload = getResponsePayload(response)
         setValidation({
           valid: Boolean(payload.valid),
@@ -304,7 +291,7 @@ function DialogImportBudgets({ onClose, onImported }) {
     runTask('importing', async () => {
       let response
       try {
-        response = await api.dataExchange.import(DATA_EXCHANGE_GROUP, file, mode, DATA_EXCHANGE_OPTIONS)
+        response = await api.dataExchange.import(DATA_EXCHANGE_GROUP, file, IMPORT_MODE, DATA_EXCHANGE_OPTIONS)
       } catch (error) {
         // Saldo bisa berubah sejak validasi, jadi file harus divalidasi ulang sebelum dicoba lagi.
         setValidation(null)
@@ -393,61 +380,6 @@ function DialogImportBudgets({ onClose, onImported }) {
           </Box>
 
           <Box>
-            <SectionLabel>Mode import</SectionLabel>
-            <ToggleButtonGroup
-              exclusive
-              fullWidth
-              size="small"
-              value={mode}
-              disabled={isBusy}
-              aria-label="Mode import"
-              onChange={(_, value) => {
-                if (value) {
-                  setMode(value)
-                  resetResult()
-                }
-              }}
-            >
-              {modeOptions.map(({ value, label }) => (
-                <ToggleButton
-                  key={value}
-                  value={value}
-                  sx={{
-                    textTransform: 'none',
-                    fontWeight: 600,
-                    '&.Mui-selected, &.Mui-selected:hover': {
-                      color: 'var(--accent-teal-dark)',
-                      bgcolor: 'rgba(42, 157, 143, 0.08)',
-                      borderColor: 'var(--accent-teal)',
-                    },
-                  }}
-                >
-                  {label}
-                </ToggleButton>
-              ))}
-            </ToggleButtonGroup>
-            <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.75 }}>
-              {activeMode?.hint}
-            </Typography>
-            {mode === 'UPSERT' && (
-              <Alert severity="info" sx={{ mt: 1.25 }}>
-                <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>
-                  Nominal budget memiliki perlindungan saldo
-                </Typography>
-                <Box component="ul" sx={{ m: 0, pl: 2.25 }}>
-                  <li>Nominal baru tidak boleh lebih kecil dari Used + Reserved.</li>
-                  <li>Remaining dihitung otomatis: nominal baru − Used − Reserved.</li>
-                  <li>Used dan Reserved tidak bisa diubah lewat Excel.</li>
-                  <li>
-                    Company, department, dan class hanya bisa diubah bila budget belum memiliki Used/Reserved.
-                  </li>
-                  <li>Jika satu baris gagal, seluruh import dibatalkan.</li>
-                </Box>
-              </Alert>
-            )}
-          </Box>
-
-          <Box>
             <SectionLabel>File</SectionLabel>
             <input
               ref={inputRef}
@@ -530,6 +462,11 @@ function DialogImportBudgets({ onClose, onImported }) {
                 {fileError}
               </Typography>
             )}
+
+            <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.75 }}>
+              Budget baru dan yang sudah terdaftar dikenali otomatis dari <strong>budget_code</strong> saat
+              validasi. Untuk memperbarui, cukup isi budget_code dan kolom yang ingin diubah.
+            </Typography>
           </Box>
 
           {validation && <ValidationReport report={validation.report} errors={validation.errors} />}

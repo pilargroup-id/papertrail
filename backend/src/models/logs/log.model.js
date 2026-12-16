@@ -141,6 +141,31 @@ function buildBudgetUsageFilters(query = {}) {
     params.push(query.created_by_user_id);
   }
 
+  if (query.budget_type_id) {
+    where.push('mb.budget_type_id = ?');
+    params.push(Number(query.budget_type_id));
+  }
+
+  if (query.company_id) {
+    where.push('mb.company_id = ?');
+    params.push(String(query.company_id).trim());
+  }
+
+  if (query.department_id) {
+    where.push('mb.department_id = ?');
+    params.push(Number(query.department_id));
+  }
+
+  if (query.period_year) {
+    where.push('mb.period_year = ?');
+    params.push(Number(query.period_year));
+  }
+
+  if (query.period_month) {
+    where.push('mb.period_month = ?');
+    params.push(Number(query.period_month));
+  }
+
   const dateFrom = normalizeDateTimeStart(query.date_from);
   const dateTo = normalizeDateTimeEnd(query.date_to);
 
@@ -310,8 +335,68 @@ async function listBudgetUsageLogs(conn, query = {}) {
   };
 }
 
+// table dan column hanya boleh diisi konstanta dari file ini, bukan input user.
+async function getDistinctValues(conn, table, column) {
+  const [rows] = await conn.query(
+    `
+      SELECT DISTINCT ${column} AS value
+      FROM ${table}
+      WHERE ${column} IS NOT NULL AND ${column} <> ''
+      ORDER BY value ASC
+    `
+  );
+
+  return rows.map((row) => row.value);
+}
+
+// Hanya company/departemen/tipe dari budget yang sudah memiliki log.
+async function getLoggedBudgetOptions(conn, idColumn, nameColumn) {
+  const [rows] = await conn.query(
+    `
+      SELECT ${idColumn} AS id, MAX(${nameColumn}) AS name
+      FROM master_budgets mb
+      LEFT JOIN master_budget_types mbt ON mbt.id = mb.budget_type_id
+      WHERE ${idColumn} IS NOT NULL
+        AND EXISTS (SELECT 1 FROM budget_usage_logs bul WHERE bul.budget_id = mb.id)
+      GROUP BY ${idColumn}
+      ORDER BY name ASC
+    `
+  );
+
+  return rows;
+}
+
+async function getActivityLogFilterOptions(conn) {
+  const modules = await getDistinctValues(conn, 'activity_logs', 'module');
+  const actions = await getDistinctValues(conn, 'activity_logs', 'action');
+  const entityTypes = await getDistinctValues(conn, 'activity_logs', 'entity_type');
+  const [departments] = await conn.query(
+    `
+      SELECT actor_department_id AS id, MAX(actor_department_name_snapshot) AS name
+      FROM activity_logs
+      WHERE actor_department_id IS NOT NULL
+      GROUP BY actor_department_id
+      ORDER BY name ASC
+    `
+  );
+
+  return { modules, actions, entity_types: entityTypes, departments };
+}
+
+async function getBudgetUsageLogFilterOptions(conn) {
+  return {
+    source_modules: await getDistinctValues(conn, 'budget_usage_logs', 'source_module'),
+    transaction_types: await getDistinctValues(conn, 'budget_usage_logs', 'transaction_type'),
+    budget_types: await getLoggedBudgetOptions(conn, 'mb.budget_type_id', 'mbt.name'),
+    companies: await getLoggedBudgetOptions(conn, 'mb.company_id', 'mb.company_name_snapshot'),
+    departments: await getLoggedBudgetOptions(conn, 'mb.department_id', 'mb.department_name_snapshot'),
+  };
+}
+
 module.exports = {
   db,
+  getActivityLogFilterOptions,
+  getBudgetUsageLogFilterOptions,
   listActivityLogs,
   countActivityLogs,
   listBudgetUsageLogs,

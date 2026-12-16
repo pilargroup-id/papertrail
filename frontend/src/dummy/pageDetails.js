@@ -107,6 +107,18 @@ export const pageDetails = {
     value: '0',
     detail: 'Master data budget type.',
   },
+  '/Logs/Activity': {
+    title: 'Activity Logs',
+    eyebrow: 'Audit Trail',
+    value: '0',
+    detail: 'Riwayat aktivitas pengguna.',
+  },
+  '/Logs/Budget': {
+    title: 'Budget Logs',
+    eyebrow: 'Audit Trail',
+    value: '0',
+    detail: 'Riwayat pergerakan saldo budget.',
+  },
   '/Reports/TeamPerformance': {
     title: 'Team Performance',
     eyebrow: 'Reports',

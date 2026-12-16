@@ -37,7 +37,8 @@ import ImportBudgetPermission from '../pages/master/permission/ImportBudgetPermi
 import FormsPage from '../pages/forms/FormsPage.jsx';
 
 // Logs Pages
-import LogsPages from '../pages/logs/LogsPages.jsx';
+import ActivityLogsPage from '../pages/logs/ActivityLogsPage.jsx';
+import BudgetLogsPage from '../pages/logs/BudgetLogsPage.jsx';
 
 export default function RouteConfig() {
   return (
@@ -76,7 +77,9 @@ export default function RouteConfig() {
         <Route path="Master/permission-modules" element={<PermissionModules/>} />
         <Route path="Master/budget-import-permission" element={<ImportBudgetPermission/>} />
         {/* Logs */}
-        <Route path="Logs" element={<LogsPages/>} />
+        <Route path="Logs" element={<Navigate to="/Logs/Activity" replace />} />
+        <Route path="Logs/Activity" element={<ActivityLogsPage />} />
+        <Route path="Logs/Budget" element={<BudgetLogsPage />} />
       </Route>
     </Routes>
   );

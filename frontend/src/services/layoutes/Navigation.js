@@ -83,7 +83,8 @@ export const implementedNavigationPaths = [
   '/Master/budget-import-permission',
 
   // LOGS
-  '/Logs',
+  '/Logs/Activity',
+  '/Logs/Budget',
 
 ]
 
@@ -247,6 +248,20 @@ export const primaryNavigationItems = [
     label: 'Logs',
     href: '/Logs',
     icon: FileText01,
+    children: [
+      {
+        id: 'activity-logs',
+        label: 'Activity Logs',
+        href: '/Logs/Activity',
+        icon: FileText01,
+      },
+      {
+        id: 'budget-logs',
+        label: 'Budget Logs',
+        href: '/Logs/Budget',
+        icon: Budgets,
+      },
+    ],
   },
 ]
 

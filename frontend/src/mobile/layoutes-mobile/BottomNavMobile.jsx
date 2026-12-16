@@ -15,7 +15,6 @@ import Paper from '@mui/material/Paper'
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
 import ExpandLess from '@mui/icons-material/ExpandLess'
 import ExpandMore from '@mui/icons-material/ExpandMore'
-import ListAltOutlinedIcon from '@mui/icons-material/ListAltOutlined'
 import MenuIcon from '@mui/icons-material/Menu'
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined'
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz'
@@ -33,7 +32,6 @@ const bottomNavIcons = {
   frp: <DescriptionOutlinedIcon />,
   rp: <PaymentsOutlinedIcon />,
   'rp-to-frp': <SwapHorizIcon />,
-  logs: <ListAltOutlinedIcon />,
 }
 
 const bottomNavLabels = {

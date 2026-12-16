@@ -800,8 +800,14 @@ const api = {
   // Logs (read-only, IT users only)
   // =====================
   logs: {
-    activities: createReadOnlyResource('/logs/activities'),
-    budgetUsages: createReadOnlyResource('/logs/budget-usages'),
+    activities: {
+      ...createReadOnlyResource('/logs/activities'),
+      filterOptions: (options) => api.get('/logs/activities/filter-options', options),
+    },
+    budgetUsages: {
+      ...createReadOnlyResource('/logs/budget-usages'),
+      filterOptions: (options) => api.get('/logs/budget-usages/filter-options', options),
+    },
   },
 };
 

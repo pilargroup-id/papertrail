@@ -31,7 +31,29 @@ async function budgetUsageLogs(req, res, next) {
   }
 }
 
+async function activityLogFilterOptions(req, res, next) {
+  try {
+    const data = await logService.getActivityLogFilterOptions(req.user);
+
+    return R.ok(res, data, 'Activity log filter options retrieved');
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function budgetUsageLogFilterOptions(req, res, next) {
+  try {
+    const data = await logService.getBudgetUsageLogFilterOptions(req.user);
+
+    return R.ok(res, data, 'Budget usage log filter options retrieved');
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
+  activityLogFilterOptions,
+  budgetUsageLogFilterOptions,
   activityLogs,
   budgetUsageLogs,
 };

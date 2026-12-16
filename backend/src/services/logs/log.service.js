@@ -60,7 +60,33 @@ async function listBudgetUsageLogs(query = {}, user = {}) {
   }
 }
 
+async function getActivityLogFilterOptions(user = {}) {
+  assertCanViewLogs(user);
+
+  const conn = await logModel.db.getConnection();
+
+  try {
+    return await logModel.getActivityLogFilterOptions(conn);
+  } finally {
+    conn.release();
+  }
+}
+
+async function getBudgetUsageLogFilterOptions(user = {}) {
+  assertCanViewLogs(user);
+
+  const conn = await logModel.db.getConnection();
+
+  try {
+    return await logModel.getBudgetUsageLogFilterOptions(conn);
+  } finally {
+    conn.release();
+  }
+}
+
 module.exports = {
+  getActivityLogFilterOptions,
+  getBudgetUsageLogFilterOptions,
   listActivityLogs,
   listBudgetUsageLogs,
 };
