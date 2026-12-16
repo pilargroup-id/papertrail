@@ -3,6 +3,9 @@ const { db } = require('../../config/database.config');
 const { checkUserModulePermission } = require('../permission/modulePermission.service');
 const ActivityLogService = require('../activity/activityLog.service');
 const BudgetImport = require('./budgetImport.service');
+const BudgetImportPermission = require('./budgetImportPermission.service');
+const BudgetCode = require('./budgetCode.service');
+const {randomUUID}=require('crypto');
 
 // Fixed allowlist. Never interpolate client-selected table or column identifiers.
 const SHEETS = {
@@ -23,8 +26,11 @@ function choose(group,sheet=null) {
   if(!GROUPS[group].includes(sheet))fail(`Sheet ${sheet} tidak termasuk grup ${group}.`);
   return [sheet];
 }
-async function authorize(user,sheets,mode) {
+async function authorize(user,sheets,mode,req=null) {
+  if(mode!=='export' && sheets.includes('Budgets')) await BudgetImportPermission.authorize(req||{user});
   for(const name of sheets) {
+    // Budgets import is governed by its dedicated allowlist; export uses normal view.
+    if(name==='Budgets' && mode!=='export')continue;
     const permission=SHEETS[name].permission;
     await checkUserModulePermission(user,permission,mode==='export'?'view':'create');
     if(mode==='upsert')await checkUserModulePermission(user,permission,'update');
@@ -75,43 +81,53 @@ async function schemaInfo(conn,schema) {
   const required=columns.filter(c=>c.Null==='NO' && c.Default===null && !String(c.Extra).includes('auto_increment') && !['created_at','updated_at'].includes(c.Field)).map(c=>c.Field);
   return {fields:filtered,required};
 }
-function prepareRows(sheets,infos,mode,budgetRefs=null) {
-  const errors=[];const prepared=[];const seenBudgetCodes=new Map();
-  for(const sheet of sheets) {
-    const info=infos.get(sheet.name);
-    for(const e of sheet.entries) {
-      const data={...e.data};
-      const prefix=`${sheet.name} row ${e.excel_row}`;
-      for(const k of Object.keys(data))if(!info.fields.includes(k))errors.push(`${prefix}: kolom ${k} tidak tersedia di database.`);
-      // Importing budget creates allocation only. Updating allocation/balances bypasses audit and is forbidden.
-      if(sheet.name==='Budgets') {
-        errors.push(...BudgetImport.prepareRow(data,budgetRefs,seenBudgetCodes,prefix,e.excel_row));
-        if(data.budget_amount===undefined || !Number.isFinite(Number(data.budget_amount)) || Number(data.budget_amount)<0)errors.push(`${prefix}: budget_amount wajib berupa angka valid dan tidak negatif.`);
-        data.budget_amount=Number(data.budget_amount);data.budget_reserved='0.00';data.budget_used='0.00';data.budget_remaining=data.budget_amount;
-        for(const k of Object.keys(data))if(!info.fields.includes(k)&&!['budget_reserved','budget_used','budget_remaining'].includes(k))delete data[k];
-      }
-      for(const required of info.required)if((data[required]===undefined||data[required]===null)&&!(sheet.name==='Budgets'&&['budget_reserved','budget_used','budget_remaining'].includes(required)))errors.push(`${prefix}: ${required} wajib diisi.`);
-      prepared.push({name:sheet.name,table:sheet.schema.table,row:e.excel_row,data});
+async function prepareRows(conn,sheets,infos,budgetRefs) {
+ const errors=[],prepared=[],seenBudgetCodes=new Map();
+ for(const sheet of sheets) {
+  const info=infos.get(sheet.name);
+  for(const entry of sheet.entries) {
+   const data={...entry.data},prefix=`${sheet.name} row ${entry.excel_row}`;
+   for(const key of Object.keys(data))if(!info.fields.includes(key))errors.push(`${prefix}: unknown database column ${key}`);
+   let old=null;
+   if(sheet.name==='Budgets') {
+    if(data.budget_code){const [rows]=await conn.query('SELECT * FROM master_budgets WHERE budget_code=? LIMIT 1',[String(data.budget_code).trim().toUpperCase()]);old=rows[0]||null;}
+    errors.push(...BudgetImport.prepareRow(data,budgetRefs,seenBudgetCodes,prefix,entry.excel_row,old));
+    if(!old && data.budget_amount!==undefined){data.budget_reserved='0.00';data.budget_used='0.00';data.budget_remaining=data.budget_amount;}
+    for(const key of Object.keys(data))if(!info.fields.includes(key)&&!['budget_reserved','budget_used','budget_remaining'].includes(key))delete data[key];
+    if(old) {
+      // Partial UPDATE; do not require columns that already exist in DB.
+      const reserved=asCents(old.budget_reserved),used=asCents(old.budget_used);
+      if(data.budget_amount!==undefined&&asCents(data.budget_amount)<reserved+used)errors.push(`${prefix}: budget_amount must be >= reserved + used`);
+      if(reserved+used>0 && ['company_id','department_id','class_department_id'].some(k=>data[k]!==undefined&&String(data[k])!==String(old[k])))errors.push(`${prefix}: cannot change scope while budget has RESERVED or USED`);
     }
+   } else {
+    // Existing sheets use allowlisted fields and database constraints.
+    const current=await lookupExisting(conn,sheet.schema,data);
+    if(!current){for(const required of info.required)if(data[required]===undefined||data[required]===null)errors.push(`${prefix}: ${required} required for new row`);}
+   }
+   prepared.push({name:sheet.name,table:sheet.schema.table,row:entry.excel_row,data});
   }
-  return {prepared,errors};
+ }
+ return {prepared,errors};
 }
+function asCents(v){const n=Number(v);if(!Number.isFinite(n)||Math.abs(n)>9999999999999999||!Number.isSafeInteger(Math.round(n*100)))fail('Invalid budget amount');return Math.round(n*100);}
+function money(v){return (v/100).toFixed(2);}
 async function lookupExisting(conn,schema,data,lock=false) {
-  const byId = data.id !== undefined && data.id !== null && data.id !== '';
+  const byId = schema.table!=='master_budgets' && data.id !== undefined && data.id !== null && data.id !== '';
   const matchKeys=byId?['id']:schema.key;
   if(!matchKeys.every(k => data[k] !== undefined && data[k] !== null && data[k] !== ''))return null;
-  const [rows]=await conn.query(`SELECT id FROM \`${schema.table}\` WHERE ${matchKeys.map(k=>`\`${k}\`=?`).join(' AND ')} LIMIT 1 ${lock?'FOR UPDATE':''}`,matchKeys.map(k=>data[k]));
+  const [rows]=await conn.query(`SELECT * FROM \`${schema.table}\` WHERE ${matchKeys.map(k=>`\`${k}\`=?`).join(' AND ')} LIMIT 1 ${lock?'FOR UPDATE':''}`,matchKeys.map(k=>data[k]));
   return rows[0]||null;
 }
 async function preflight(file,group,mode,req,sheetName=null) {
   if(!['INSERT_ONLY','UPSERT','SKIP_DUPLICATES'].includes(mode))fail('Invalid import mode');
   const sheets=await parseUpload(file,group,sheetName);
-  await authorize(req.user,sheets.map(s=>s.name),mode==='UPSERT'?'upsert':'import');
+  await authorize(req.user,sheets.map(s=>s.name),mode==='UPSERT'?'upsert':'import',req);
   const conn=await db.getConnection();
   try {
     const infos=new Map();for(const s of sheets)infos.set(s.name,await schemaInfo(conn,s.schema));
     const budgetRefs=sheets.some(s=>s.name==='Budgets')?await BudgetImport.loadReferences(req,conn):null;
-    const {prepared,errors}=prepareRows(sheets,infos,mode,budgetRefs);
+    const {prepared,errors}=await prepareRows(conn,sheets,infos,budgetRefs);
     // Count matching primary IDs for review. Database constraints/FKs are validated again in transaction on import.
     const report=[];
     for(const sheet of sheets) {
@@ -147,31 +163,79 @@ async function buildWorkbook(group,req,template=false,sheetName=null) {
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 async function validate(file,group,mode,req,sheetName=null){const info=await preflight(file,group,mode,req,sheetName);return {valid:info.errors.length===0,mode,group,report:info.report,errors:info.errors.slice(0,100)};}
-async function importWorkbook(file,group,mode,req,sheetName=null) {
-  const info=await preflight(file,group,mode,req,sheetName);
-  if(info.errors.length)fail(`Import validation failed: ${info.errors.slice(0,5).join('; ')}`);
-  const conn=await db.getConnection();let applied=0,skipped=0;
-  try {await conn.beginTransaction();
-    for(const entry of info.prepared) {
-      const data=entry.data;
-      const columns=Object.keys(data),values=Object.values(data);
-      if(!columns.length)continue;
-      const schema=validName(entry.name);
-      const existing=await lookupExisting(conn,schema,data,true);
-      const exists=!!existing;
-      if(exists&&mode==='SKIP_DUPLICATES'){skipped++;continue;}
-      if(exists&&mode==='INSERT_ONLY')fail(`${entry.name} row ${entry.row}: ID already exists`);
-      if(exists&&entry.name==='Budgets')fail('Existing budget cannot be imported/updated');
-      if(exists) {
-        const cols=columns.filter(c=>c!=='id');if(!cols.length){skipped++;continue;}
-        await conn.query(`UPDATE \`${entry.table}\` SET ${cols.map(c=>`\`${c}\`=?`).join(',')} WHERE id=?`,[...cols.map(c=>data[c]),existing.id]);
-      }else {
-        await conn.query(`INSERT INTO \`${entry.table}\` (${columns.map(c=>`\`${c}\``).join(',')}) VALUES (${columns.map(()=>'?').join(',')})`,values);
-      }
-      applied++;
-    }
-    await ActivityLogService.createActivityLog(conn,{req,module:'MASTER',entityType:'master_data_exchange',action:'IMPORT',description:`Import master group ${group}`,oldValues:null,newValues:{group,mode,applied,skipped},metadata:{sheets:info.report}});
-    await conn.commit();return {group,mode,applied,skipped,report:info.report};
-  }catch(e){await conn.rollback();throw e;}finally{conn.release();}
+function comparable(a){if(a instanceof Date)return a.toISOString().slice(0,19);if(a===null||a===undefined)return null;return String(a);}
+function changesFor(old,data){const changes={};for(const [key,value] of Object.entries(data))if(!['id','budget_reserved','budget_used','budget_remaining'].includes(key)&&comparable(old[key])!==comparable(value))changes[key]={from:old[key]??null,to:value};return changes;}
+async function amountChangeLedger(conn,budget,amountCents,batchId,req,row) {
+ const before=asCents(budget.budget_amount),remaining=asCents(budget.budget_remaining),delta=amountCents-before;
+ if(!delta)return;
+ if(amountCents<asCents(budget.budget_used)+asCents(budget.budget_reserved))fail(`Budget ${budget.budget_code}: new amount below USED + RESERVED`);
+ const txId=randomUUID();
+ await conn.query(`INSERT INTO budget_management_transactions(id,transaction_type,source_budget_id,destination_budget_id,amount,reason,period_year,period_month,created_by_user_id,created_by_user_name)
+ VALUES(?,'ADJUSTMENT',?,NULL,?,?,?,?,?,?,?)`,[txId,budget.id,money(Math.abs(delta)),`MASTER_IMPORT batch ${batchId} row ${row}`,budget.period_year??null,budget.period_month??null,req.user.id,req.user.name||null]);
+ await conn.query(`INSERT INTO budget_management_transaction_lines(transaction_id,budget_id,movement_type,amount,budget_amount_before,budget_amount_after,budget_remaining_before,budget_remaining_after) VALUES(?,?,?,?,?,?,?,?)`,
+ [txId,budget.id,delta>0?'INCREASE':'DECREASE',money(Math.abs(delta)),money(before),money(amountCents),money(remaining),money(remaining+delta)]);
+ await conn.query(`INSERT INTO budget_usage_logs(budget_id,source_module,source_header_id,transaction_type,amount,balance_before,balance_after,notes,created_by_user_id,created_by_user_name)
+ VALUES(?,'ADJUSTMENT',?,'ADJUST',?,?,?,?,?,?)`,[budget.id,txId,money(delta),money(remaining),money(remaining+delta),`IMPORT budget ${budget.budget_code}; batch ${batchId}; row ${row}`,req.user.id,req.user.name||null]);
 }
+async function importWorkbook(file,group,mode,req,sheetName=null) {
+ const info=await preflight(file,group,mode,req,sheetName);
+ if(info.errors.length)fail(`Import validation failed: ${info.errors.slice(0,5).join('; ')}`);
+ const conn=await db.getConnection(), batchId=randomUUID();let applied=0,skipped=0;
+ try {
+  await conn.beginTransaction();
+  // Lock imported budgets in stable ID order to avoid deadlocks with other money operations.
+  const budgetCodes=info.prepared.filter(e=>e.name==='Budgets').map(e=>e.data.budget_code);
+  if(budgetCodes.length) {
+   const [locked]=await conn.query(`SELECT id FROM master_budgets WHERE budget_code IN (${budgetCodes.map(()=>'?').join(',')}) ORDER BY id FOR UPDATE`,budgetCodes);
+  }
+  for(const entry of info.prepared) {
+   const data={...entry.data};const schema=validName(entry.name);
+   const existing=await lookupExisting(conn,schema,data,true);
+   if(existing && mode==='SKIP_DUPLICATES'){skipped++;continue;}
+   if(existing && mode==='INSERT_ONLY')fail(`${entry.name} row ${entry.row}: already exists`);
+   if(entry.name==='Budgets') {
+    // Recheck committed amount AFTER acquiring row lock (preflight could have become stale).
+    if(existing) {
+     if(data.budget_amount!==undefined&&asCents(data.budget_amount)<asCents(existing.budget_used)+asCents(existing.budget_reserved))fail(`Budget ${existing.budget_code} below reserved + used`);
+     if(asCents(existing.budget_reserved)+asCents(existing.budget_used)>0)for(const key of ['company_id','department_id','class_department_id'])if(data[key]!==undefined&&String(data[key])!==String(existing[key]))fail(`Cannot change ${key} while budget has RESERVED or USED`);
+     BudgetCode.validateCode(existing.budget_code,existing.department_code_snapshot,existing.period_year);
+     if(data.period_year!==undefined||data.department_code_snapshot!==undefined)BudgetCode.validateCode(existing.budget_code,data.department_code_snapshot||existing.department_code_snapshot,data.period_year||existing.period_year);
+     if(data.department_id!==undefined||data.period_year!==undefined)await BudgetCode.registerExisting(conn,data.department_id||existing.department_id,data.department_code_snapshot||existing.department_code_snapshot,data.period_year||existing.period_year,BudgetCode.validateCode(existing.budget_code,data.department_code_snapshot||existing.department_code_snapshot,data.period_year||existing.period_year));
+     const changes=changesFor(existing,data);
+     if(data.budget_amount!==undefined) {
+      const delta=asCents(data.budget_amount)-asCents(existing.budget_amount);
+      if(delta!==0){data.budget_remaining=money(asCents(existing.budget_remaining)+delta);await amountChangeLedger(conn,existing,asCents(data.budget_amount),batchId,req,entry.row);}
+     }
+     const cols=Object.keys(data).filter(k=>k!=='id'&&k!=='budget_code');
+     if(!Object.keys(changes).length){skipped++;continue;}
+     if(cols.length)await conn.query(`UPDATE master_budgets SET ${cols.map(c=>`\`${c}\`=?`).join(', ')},updated_at=NOW() WHERE id=?`,[...cols.map(c=>data[c]),existing.id]);
+     await ActivityLogService.createActivityLog(conn,{req,module:'MASTER',entityType:'master_budgets',entityId:existing.id,action:'IMPORT_UPDATE',description:`Import update budget ${existing.budget_code}`,oldValues:Object.fromEntries(Object.entries(changes).map(([k,v])=>[k,v.from])),newValues:Object.fromEntries(Object.entries(changes).map(([k,v])=>[k,v.to])),metadata:{batch_id:batchId,file_name:file.originalname,sheet:entry.name,excel_row:entry.row,changed_fields:Object.keys(changes)}});
+    } else {
+     const code=BudgetCode.validateCode(data.budget_code,data.department_code_snapshot,data.period_year);
+     await BudgetCode.registerExisting(conn,data.department_id,data.department_code_snapshot,data.period_year,code);
+     const cols=Object.keys(data),values=Object.values(data);
+     const [inserted]=await conn.query(`INSERT INTO master_budgets (${cols.map(c=>`\`${c}\``).join(',')}) VALUES (${cols.map(()=>'?').join(',')})`,values);
+     await ActivityLogService.createActivityLog(conn,{req,module:'MASTER',entityType:'master_budgets',entityId:inserted.insertId,action:'IMPORT_CREATE',description:`Import create budget ${data.budget_code}`,newValues:data,metadata:{batch_id:batchId,file_name:file.originalname,sheet:entry.name,excel_row:entry.row}});
+    }
+   } else {
+    const columns=Object.keys(data),values=Object.values(data);if(!columns.length){skipped++;continue;}
+    if(existing){const changes=changesFor(existing,data);if(!Object.keys(changes).length){skipped++;continue;}
+      const cols=columns.filter(c=>c!=='id'&&!schema.key.includes(c));if(!cols.length){skipped++;continue;}
+      for(const field of Object.keys(changes))if(!cols.includes(field))delete changes[field];
+      if(!Object.keys(changes).length){skipped++;continue;}
+      await conn.query(`UPDATE \`${entry.table}\` SET ${cols.map(c=>`\`${c}\`=?`).join(',')} WHERE id=?`,[...cols.map(c=>data[c]),existing.id]);
+      await ActivityLogService.createActivityLog(conn,{req,module:'MASTER',entityType:entry.table,entityId:existing.id,action:'IMPORT_UPDATE',description:`Import update ${entry.name}`,oldValues:Object.fromEntries(Object.entries(changes).map(([k,v])=>[k,v.from])),newValues:Object.fromEntries(Object.entries(changes).map(([k,v])=>[k,v.to])),metadata:{batch_id:batchId,file_name:file.originalname,sheet:entry.name,excel_row:entry.row}});
+    }else{
+      const [inserted]=await conn.query(`INSERT INTO \`${entry.table}\` (${columns.map(c=>`\`${c}\``).join(',')}) VALUES (${columns.map(()=>'?').join(',')})`,values);
+      await ActivityLogService.createActivityLog(conn,{req,module:'MASTER',entityType:entry.table,entityId:inserted.insertId,action:'IMPORT_CREATE',description:`Import create ${entry.name}`,newValues:data,metadata:{batch_id:batchId,file_name:file.originalname,sheet:entry.name,excel_row:entry.row}});
+    }
+   }
+   applied++;
+  }
+  await conn.query('INSERT INTO master_import_batches(id,group_code,import_mode,file_name,applied_count,skipped_count,actor_user_id,actor_name) VALUES(?,?,?,?,?,?,?,?)',[batchId,group,mode,file.originalname,applied,skipped,req.user.id,req.user.name||null]);
+  await ActivityLogService.createActivityLog(conn,{req,module:'MASTER',entityType:'master_data_exchange',action:'IMPORT',description:`Import master group ${group}`,newValues:{group,mode,applied,skipped},metadata:{batch_id:batchId,file_name:file.originalname,sheets:info.report}});
+  await conn.commit();return {batch_id:batchId,group,mode,applied,skipped,report:info.report};
+ }catch(e){await conn.rollback();throw e;}finally{conn.release();}
+}
+
 module.exports={groups,buildWorkbook,validate,importWorkbook};

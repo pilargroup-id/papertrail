@@ -1,6 +1,8 @@
 const { db } = require('../../config/database.config');
 const BudgetModel = require('../../models/master/budget.model');
 const ActivityLogService = require('../activity/activityLog.service');
+const BudgetCode = require('./budgetCode.service');
+const BudgetImport = require('./budgetImport.service');
 
 function createHttpError(message, statusCode = 500, errors = null) {
   const err = new Error(message);
@@ -250,7 +252,7 @@ async function getBudgetById(id) {
 }
 
 async function createBudget(payload, req) {
-  const data = validatePayload(payload);
+  const data = validatePayload({...payload,budget_code: payload.budget_code || '__AUTO__'});
   // New budgets start with no commitments; balances are derived from allocation.
   if (data.budget_reserved !== 0 || data.budget_used !== 0 ||
       (payload.budget_remaining !== undefined && data.budget_remaining !== data.budget_amount)) {
@@ -262,6 +264,14 @@ async function createBudget(payload, req) {
   try {
     await connection.beginTransaction();
 
+    // Directory is authoritative for department codes. Avoid client-controlled prefix.
+    const references=await BudgetImport.loadReferences(req,connection);
+    const department=references.departmentById.get(String(data.department_id));
+    if(!department)throw createHttpError('Department is not found in central directory',400);
+    data.department_code_snapshot=String(department.code||'').toUpperCase();
+    data.department_name_snapshot=department.name;
+    data.department_class_snapshot=department.className;
+    data.budget_code = await BudgetCode.nextCode(connection,data.department_id,data.department_code_snapshot,data.period_year);
     await ensureUniqueBudgetCode(data.budget_code, null, connection);
     await ensureBudgetTypeActive(data.budget_type_id, connection);
 
@@ -310,6 +320,7 @@ async function updateBudget(id, payload, req) {
       throw createHttpError('Anggaran tidak ditemukan.', 404);
     }
 
+    if(data.budget_code !== oldBudget.budget_code) throw createHttpError('budget_code cannot be changed',400);
     // Ordinary edit cannot change allocation or balances; use transfer/adjustment endpoints.
     // Balance fields in the payload are ignored (not compared): the FE row can be stale because
     // FRP/RP reserve/finalize, transfer and adjustment change balances at any time, and rejecting

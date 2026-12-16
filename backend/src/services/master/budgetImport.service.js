@@ -18,7 +18,7 @@ const TEMPLATE_FIELDS = [
 ];
 
 const FIELD_GUIDE = [
-  ['budget_code', 'Ya', 'Kode unik budget, maks. 50 karakter.', 'MKT-2026-01'],
+  ['budget_code', 'Ya', 'Format kode department + YY + sequence, mis. SIT2601.', 'MKT2601'],
   ['company_id', 'Ya', 'ID company, lihat sheet Referensi.', '1'],
   ['department_id', 'Ya', 'ID department, lihat sheet Referensi.', '5'],
   ['class_department_id', 'Ya', 'ID class department, lihat sheet Referensi.', '5'],
@@ -108,79 +108,49 @@ function toInteger(value) {
  * Validasi dan lengkapi satu baris Budgets. Mengubah `data` di tempat
  * (normalisasi + snapshot) dan mengembalikan daftar pesan error.
  */
-function prepareRow(data, refs, seenCodes, prefix, rowNumber) {
-  const errors = [];
-  const push = (message) => errors.push(`${prefix}: ${message}`);
-
-  if (data.id !== undefined && data.id !== null && data.id !== '') {
-    push('kolom id harus dikosongkan; id dibuat otomatis.');
-  }
+function prepareRow(data, refs, seenCodes, prefix, rowNumber, existing = null) {
+  const errors=[];const push=m=>errors.push(`${prefix}: ${m}`);
+  if(data.id!==undefined)push('id cannot be used for budget import');
   delete data.id;
-
-  const budgetCode = text(data.budget_code, 1000);
-  if (!budgetCode) push('budget_code wajib diisi.');
-  else if (budgetCode.length > 50) push('budget_code maksimal 50 karakter.');
+  const code=String(data.budget_code||'').trim().toUpperCase();
+  if(!code)push('budget_code is required');
+  else if(code.length>50)push('budget_code exceeds 50 chars');
   else {
-    const key = budgetCode.toUpperCase();
-    if (seenCodes.has(key)) push(`budget_code ${budgetCode} duplikat dengan baris ${seenCodes.get(key)}.`);
-    else seenCodes.set(key, rowNumber);
-    data.budget_code = budgetCode;
+    if(seenCodes.has(code))push(`duplicate budget_code at row ${seenCodes.get(code)}`);
+    seenCodes.set(code,rowNumber);data.budget_code=code;
   }
-
-  const company = data.company_id === undefined ? null : refs.companyById.get(String(data.company_id).trim());
-  if (data.company_id === undefined) push('company_id wajib diisi.');
-  else if (!company) push(`company_id ${data.company_id} tidak ditemukan.`);
-  else {
-    data.company_id = String(company.id);
-    data.company_code_snapshot = text(company.code, 10);
-    data.company_name_snapshot = text(company.name, 150);
+  if(existing && Number(existing.budget_reserved)+Number(existing.budget_used)>0) {
+    for(const key of ['department_id','company_id','class_department_id']) {
+      if(data[key]!==undefined && String(data[key])!==String(existing[key]))push(`${key} cannot change while budget is RESERVED or USED`);
+    }
   }
-
-  const department = data.department_id === undefined ? null : refs.departmentById.get(String(data.department_id).trim());
-  if (data.department_id === undefined) push('department_id wajib diisi.');
-  else if (!department) push(`department_id ${data.department_id} tidak ditemukan.`);
-  else {
-    data.department_id = toInteger(department.id) ?? department.id;
-    data.department_name_snapshot = text(department.name, 100);
-    data.department_class_snapshot = text(department.className, 100);
-    data.department_code_snapshot = text(department.code, 10);
-  }
-
-  const classDepartment = data.class_department_id === undefined ? null : refs.departmentById.get(String(data.class_department_id).trim());
-  if (data.class_department_id === undefined) push('class_department_id wajib diisi.');
-  else if (!classDepartment) push(`class_department_id ${data.class_department_id} tidak ditemukan.`);
-  else {
-    data.class_department_id = toInteger(classDepartment.id) ?? classDepartment.id;
-    data.class_name_snapshot = text(classDepartment.classLabel, 100);
-    data.class_class_snapshot = text(classDepartment.classLabel, 100);
-    data.class_code_snapshot = text(classDepartment.code, 10);
-  }
-
-  const budgetType = data.budget_type_id === undefined ? null : refs.budgetTypeById.get(String(data.budget_type_id).trim());
-  if (data.budget_type_id === undefined) push('budget_type_id wajib diisi.');
-  else if (!budgetType) push(`budget_type_id ${data.budget_type_id} tidak ditemukan.`);
-  else if (Number(budgetType.is_active) !== 1) push(`budget type ${budgetType.code || budgetType.id} tidak aktif.`);
-  else data.budget_type_id = Number(budgetType.id);
-
-  const projectName = text(data.project_name, 1000);
-  if (!projectName) push('project_name wajib diisi.');
-  else if (projectName.length > 255) push('project_name maksimal 255 karakter.');
-  else data.project_name = projectName;
-
-  const periodYear = toInteger(data.period_year);
-  if (data.period_year === undefined) push('period_year wajib diisi.');
-  else if (periodYear === null || periodYear < 2000 || periodYear > 2100) push('period_year harus antara 2000 dan 2100.');
-  else data.period_year = periodYear;
-
-  const periodMonth = toInteger(data.period_month);
-  if (data.period_month === undefined) push('period_month wajib diisi.');
-  else if (periodMonth === null || periodMonth < 1 || periodMonth > 12) push('period_month harus antara 1 dan 12.');
-  else data.period_month = periodMonth;
-
-  if (data.is_active === undefined) data.is_active = 1;
-  else if (![0, 1].includes(Number(data.is_active))) push('is_active harus 0 atau 1.');
-  else data.is_active = Number(data.is_active);
-
+  const combined={...existing,...data};
+  const company=refs.companyById.get(String(combined.company_id??''));
+  if(!company)push('company_id not found in directory');
+  else if(data.company_id!==undefined||!existing){data.company_id=String(company.id);data.company_code_snapshot=text(company.code,10);data.company_name_snapshot=text(company.name,150);}
+  const dept=refs.departmentById.get(String(combined.department_id??''));
+  if(!dept)push('department_id not found in directory');
+  else if(data.department_id!==undefined||!existing){data.department_id=Number(dept.id);data.department_name_snapshot=text(dept.name,100);data.department_class_snapshot=text(dept.className,100);data.department_code_snapshot=text(dept.code,10);}
+  const cls=refs.departmentById.get(String(combined.class_department_id??''));
+  if(!cls)push('class_department_id not found in directory');
+  else if(data.class_department_id!==undefined||!existing){data.class_department_id=Number(cls.id);data.class_name_snapshot=text(cls.classLabel,100);data.class_class_snapshot=text(cls.classLabel,100);data.class_code_snapshot=text(cls.code,10);}
+  if(combined.budget_type_id===undefined||combined.budget_type_id===null)push('budget_type_id required');
+  else {const t=refs.budgetTypeById.get(String(combined.budget_type_id));if(!t||Number(t.is_active)!==1)push('budget_type_id not found or inactive');else if(data.budget_type_id!==undefined)data.budget_type_id=Number(t.id);}
+  if(!String(combined.project_name||'').trim())push('project_name required');
+  else if(data.project_name!==undefined){if(String(data.project_name).length>255)push('project_name too long');else data.project_name=String(data.project_name).trim();}
+  const year=Number(combined.period_year),month=Number(combined.period_month);
+  if(!Number.isInteger(year)||year<2000||year>2099)push('period_year must be 2000-2099');
+  if(!Number.isInteger(month)||month<1||month>12)push('period_month must be 1-12');
+  if(data.period_year!==undefined)data.period_year=year;
+  if(data.period_month!==undefined)data.period_month=month;
+  if(data.is_active!==undefined){if(![0,1].includes(Number(data.is_active)))push('is_active must be 0 or 1');else data.is_active=Number(data.is_active);}
+  else if(!existing)data.is_active=1;
+  if(data.budget_amount!==undefined){
+    const n=Number(data.budget_amount);
+    if(!Number.isFinite(n)||n<0||Math.round(n*100)!==n*100)push('budget_amount must be nonnegative with at most 2 decimals');
+    else data.budget_amount=n.toFixed(2);
+  }else if(!existing)push('budget_amount is required');
+  try { require('./budgetCode.service').validateCode(code,dept?.code,year); } catch(e){push(e.message);}
   return errors;
 }
 
@@ -202,9 +172,9 @@ function addGuideSheets(wb, refs) {
   guide.addRow([]);
   [
     'Isi data mulai baris ke-2 pada sheet Budgets. Jangan ubah nama kolom di baris pertama.',
-    'Nama company, department, dan class diisi otomatis dari ID.',
+    'Untuk UPDATE, cukup budget_code dan kolom yang ingin diubah.',
     'Saldo reserved/used dibuat 0 dan remaining = budget_amount.',
-    'Budget yang sudah ada tidak bisa diubah lewat import; gunakan Transfer atau Adjustment.',
+    'UPSERT existing menggunakan budget_code; budget_amount boleh diubah jika >= reserved + used.',
     'Sheet Petunjuk dan Referensi diabaikan saat import.',
   ].forEach((note) => guide.addRow([note]).font = { italic: true });
 
