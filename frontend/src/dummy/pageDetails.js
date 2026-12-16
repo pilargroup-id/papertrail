@@ -89,6 +89,12 @@ export const pageDetails = {
     value: '0',
     detail: 'Master data vendor bank account.',
   },
+  '/Master/budget-import-permission': {
+    title: 'Budget Import Permission',
+    eyebrow: 'Permission Management',
+    value: '0',
+    detail: 'Daftar user yang boleh melakukan import budget.',
+  },
   '/Master/Budgets': {
     title: 'Budget',
     eyebrow: 'Budget Management',

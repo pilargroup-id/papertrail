@@ -722,6 +722,13 @@ const api = {
       api.post('/master/data-exchange/import', buildDataExchangeForm(group, file, mode, sheet), options),
   },
 
+  // Allowlist user yang boleh validate/import budget (khusus IT).
+  // set: { user_id, username, name, is_active } — is_active 0 mencabut akses.
+  budgetImportUsers: {
+    list: (options) => api.get('/master/data-exchange/budget-import-users', options),
+    set: (data, options) => api.post('/master/data-exchange/budget-import-users', data, options),
+  },
+
   // =====================
   // Master - FRP Configuration
   // =====================

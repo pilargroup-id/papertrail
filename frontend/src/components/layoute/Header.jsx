@@ -12,7 +12,7 @@ import {
   MDBDropdownItem,
 } from 'mdb-react-ui-kit'
 import OrganizationSwitcher from './OrganizationSwitcher.jsx'
-import { Bell04, ChevronDown, LogOutLeft01, SearchMd } from './TemplateIcons.jsx'
+import { ChevronDown, ChevronLeft } from './TemplateIcons.jsx'
 import {
   defaultNavigationPath,
   implementedNavigationPaths,
@@ -58,7 +58,7 @@ function Header({
   const canSwitchCompany = companyOptions.length > 1
   const canSwitchDepartment = departmentOptions.length > 1
   const switcherLabel = [canSwitchCompany && 'Perusahaan', canSwitchDepartment && 'Departemen'].filter(Boolean).join(' / ')
-  const switcherTitle = `Ganti ${switcherLabel.toLowerCase()}`
+  const switcherTitle = switcherLabel && `Ganti ${switcherLabel.toLowerCase()}`
   const activeDepartmentId = getActiveDepartmentId(currentUser)
   const backMenuItem = secondaryNavigationItems.find((item) => item.id === 'back-pilargroup')
   const visibleItems = primaryNavigationItems.filter((item) =>
@@ -72,12 +72,13 @@ function Header({
     .map((part) => part[0]?.toUpperCase())
     .join('') || 'U'
   const profileTitle = [profileName, userDepartment].filter(Boolean).join(' / ')
+  const profileSubtitle = userDepartment || switcherTitle
   const profileContent = (
     <>
-      <span className="app-navbar__avatar">{profileInitials}</span>
+      <span className="app-navbar__avatar" aria-hidden="true">{profileInitials}</span>
       <span className="app-navbar__profile-details">
         <strong>{profileName}</strong>
-        {userDepartment ? <small>{userDepartment}</small> : null}
+        {profileSubtitle ? <small>{profileSubtitle}</small> : null}
       </span>
     </>
   )
@@ -206,47 +207,41 @@ function Header({
         </div>
 
         <div className="app-navbar__actions">
-          <button type="button" className="app-navbar__icon-btn" aria-label="Notifications">
-            <Bell04 size={18} />
-          </button>
-          <button type="button" className="app-navbar__icon-btn" aria-label="Global search">
-            <SearchMd size={18} />
-          </button>
-
-          {switcherLabel ? (
+          {switcherTitle ? (
             <button
               type="button"
-              className="nav-link app-navbar__organization"
-              aria-label={switcherTitle}
+              className="app-navbar__profile"
+              aria-label={`${profileTitle}, ${switcherTitle}`}
+              title={`${profileTitle} · ${switcherTitle}`}
               aria-haspopup="dialog"
               aria-expanded={Boolean(organizationAnchor)}
               aria-controls={organizationAnchor ? organizationSwitcherId : undefined}
               onClick={(event) => setOrganizationAnchor(event.currentTarget)}
             >
-              <span>{switcherLabel}</span>
-              <ChevronDown className="app-navbar__chevron" size={13} />
+              {profileContent}
+              <ChevronDown className="app-navbar__chevron" size={14} />
             </button>
-          ) : null}
-
-          <div className="app-navbar__profile-wrap">
+          ) : (
             <div className="app-navbar__profile" title={profileTitle}>
               {profileContent}
             </div>
-          </div>
+          )}
 
           {backMenuItem ? (
-            <a
-              href={backMenuItem.href}
-              className="app-navbar__back-btn"
-              aria-label={backMenuItem.label}
-              title={backMenuItem.label}
-            >
-              <LogOutLeft01 size={16} />
-              <span className="app-navbar__back-label">{backMenuItem.label}</span>
-            </a>
+            <div className="app-navbar__return">
+              <a
+                href={backMenuItem.href}
+                className="app-navbar__back-link"
+                aria-label={backMenuItem.label}
+                title={backMenuItem.label}
+              >
+                <ChevronLeft size={14} />
+                <span className="app-navbar__back-label">PilarGroup</span>
+              </a>
+            </div>
           ) : null}
         </div>
-        {switcherLabel && organizationAnchor ? (
+        {switcherTitle && organizationAnchor ? (
           <OrganizationSwitcher
             id={organizationSwitcherId}
             anchorEl={organizationAnchor}

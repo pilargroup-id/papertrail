@@ -81,7 +81,7 @@ async function schemaInfo(conn,schema) {
   const required=columns.filter(c=>c.Null==='NO' && c.Default===null && !String(c.Extra).includes('auto_increment') && !['created_at','updated_at'].includes(c.Field)).map(c=>c.Field);
   return {fields:filtered,required};
 }
-async function prepareRows(conn,sheets,infos,budgetRefs) {
+async function prepareRows(conn,sheets,infos,budgetRefs,mode) {
  const errors=[],prepared=[],seenBudgetCodes=new Map();
  for(const sheet of sheets) {
   const info=infos.get(sheet.name);
@@ -91,6 +91,14 @@ async function prepareRows(conn,sheets,infos,budgetRefs) {
    let old=null;
    if(sheet.name==='Budgets') {
     if(data.budget_code){const [rows]=await conn.query('SELECT * FROM master_budgets WHERE budget_code=? LIMIT 1',[String(data.budget_code).trim().toUpperCase()]);old=rows[0]||null;}
+    if(old && mode!=='UPSERT') {
+     // Existing budget is never written in this mode (skipped or rejected as duplicate), so its values are not validated.
+     const code=String(data.budget_code).trim().toUpperCase();
+     if(seenBudgetCodes.has(code))errors.push(`${prefix}: duplicate budget_code at row ${seenBudgetCodes.get(code)}`);
+     seenBudgetCodes.set(code,entry.excel_row);
+     prepared.push({name:sheet.name,table:sheet.schema.table,row:entry.excel_row,data:{budget_code:code}});
+     continue;
+    }
     errors.push(...BudgetImport.prepareRow(data,budgetRefs,seenBudgetCodes,prefix,entry.excel_row,old));
     if(!old && data.budget_amount!==undefined){data.budget_reserved='0.00';data.budget_used='0.00';data.budget_remaining=data.budget_amount;}
     for(const key of Object.keys(data))if(!info.fields.includes(key)&&!['budget_reserved','budget_used','budget_remaining'].includes(key))delete data[key];
@@ -127,7 +135,7 @@ async function preflight(file,group,mode,req,sheetName=null) {
   try {
     const infos=new Map();for(const s of sheets)infos.set(s.name,await schemaInfo(conn,s.schema));
     const budgetRefs=sheets.some(s=>s.name==='Budgets')?await BudgetImport.loadReferences(req,conn):null;
-    const {prepared,errors}=await prepareRows(conn,sheets,infos,budgetRefs);
+    const {prepared,errors}=await prepareRows(conn,sheets,infos,budgetRefs,mode);
     // Count matching primary IDs for review. Database constraints/FKs are validated again in transaction on import.
     const report=[];
     for(const sheet of sheets) {
@@ -171,7 +179,7 @@ async function amountChangeLedger(conn,budget,amountCents,batchId,req,row) {
  if(amountCents<asCents(budget.budget_used)+asCents(budget.budget_reserved))fail(`Budget ${budget.budget_code}: new amount below USED + RESERVED`);
  const txId=randomUUID();
  await conn.query(`INSERT INTO budget_management_transactions(id,transaction_type,source_budget_id,destination_budget_id,amount,reason,period_year,period_month,created_by_user_id,created_by_user_name)
- VALUES(?,'ADJUSTMENT',?,NULL,?,?,?,?,?,?,?)`,[txId,budget.id,money(Math.abs(delta)),`MASTER_IMPORT batch ${batchId} row ${row}`,budget.period_year??null,budget.period_month??null,req.user.id,req.user.name||null]);
+ VALUES(?,'ADJUSTMENT',?,NULL,?,?,?,?,?,?)`,[txId,budget.id,money(Math.abs(delta)),`MASTER_IMPORT batch ${batchId} row ${row}`,budget.period_year??null,budget.period_month??null,req.user.id,req.user.name||null]);
  await conn.query(`INSERT INTO budget_management_transaction_lines(transaction_id,budget_id,movement_type,amount,budget_amount_before,budget_amount_after,budget_remaining_before,budget_remaining_after) VALUES(?,?,?,?,?,?,?,?)`,
  [txId,budget.id,delta>0?'INCREASE':'DECREASE',money(Math.abs(delta)),money(before),money(amountCents),money(remaining),money(remaining+delta)]);
  await conn.query(`INSERT INTO budget_usage_logs(budget_id,source_module,source_header_id,transaction_type,amount,balance_before,balance_after,notes,created_by_user_id,created_by_user_name)

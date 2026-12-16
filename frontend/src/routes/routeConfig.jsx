@@ -31,7 +31,8 @@ import RpDestinationsDepartments from '../pages/master/config/rp-destination-dep
 import RpPaymentCategories from '../pages/master/config/rp-payment-categories/RpPaymentCategories.jsx';
 
 // Permission
-import PermissionModules from '../pages/master/permission/permission-modules/PermissionModules.jsx';
+import PermissionModules from '../pages/master/permission/PermissionModules.jsx';
+import ImportBudgetPermission from '../pages/master/permission/ImportBudgetPermission.jsx';
 
 import FormsPage from '../pages/forms/FormsPage.jsx';
 
@@ -73,6 +74,7 @@ export default function RouteConfig() {
         <Route path="Master/Rp-payment-categories" element={<RpPaymentCategories/>} />
         {/* Permission */}
         <Route path="Master/permission-modules" element={<PermissionModules/>} />
+        <Route path="Master/budget-import-permission" element={<ImportBudgetPermission/>} />
         {/* Logs */}
         <Route path="Logs" element={<LogsPages/>} />
       </Route>

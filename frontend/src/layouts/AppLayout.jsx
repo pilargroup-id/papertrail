@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import useMediaQuery from '@mui/material/useMediaQuery'
 
-import BackgroundMain from '../components/layoute/BackgroundMain.jsx'
 import Header from '../components/layoute/Header.jsx'
 import { pageDetails } from '../dummy/pageDetails.js'
 import createMobileFrpHeaderTabs, {
@@ -209,8 +208,6 @@ function AppLayout({
 
   return (
     <div className={shellClassName}>
-      <BackgroundMain />
-
       <div className="dashboard-stage">
         <div className="dashboard-header-desktop">
           <Header

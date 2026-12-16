@@ -80,6 +80,7 @@ export const implementedNavigationPaths = [
 
   // PERMISSION
   '/Master/permission-modules',
+  '/Master/budget-import-permission',
 
   // LOGS
   '/Logs',
@@ -232,7 +233,13 @@ export const primaryNavigationItems = [
         label: 'Modules',
         href: '/Master/permission-modules',
         icon: LayoutDashboard,
-      }
+      },
+      {
+        id: 'budget-import-permission',
+        label: 'Budget Import',
+        href: '/Master/budget-import-permission',
+        icon: Budgets,
+      },
     ]
   },
   {

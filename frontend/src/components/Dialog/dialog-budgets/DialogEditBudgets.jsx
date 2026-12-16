@@ -13,19 +13,19 @@ import {
   currentYear,
   findOption,
   getFirstValue,
+  isGeneratedBudgetCode,
   joinLabel,
   loadActiveBudgetTypeOptions,
   monthOptions,
+  readOnlySlotProps,
+  readOnlySx,
   yearOptions,
 } from './budgetFormUtils.js'
 
 const scopeHelperText = 'Scope budget tidak dapat diubah melalui edit.'
-const readOnlySlotProps = { input: { readOnly: true }, inputLabel: { shrink: true } }
-const readOnlySx = { '& .MuiInputBase-root': { bgcolor: 'rgba(24, 43, 88, 0.04)' } }
 
 function mapBudgetToFormValues(budget) {
   return {
-    budget_code: String(getFirstValue(budget, ['budget_code'])),
     project_name: String(getFirstValue(budget, ['project_name'])),
     budget_type_id: getFirstValue(budget, ['budget_type_id']),
     period_year: getFirstValue(budget, ['period_year'], currentYear),
@@ -66,6 +66,9 @@ function EditBudgetForm({ eyebrow, title, budget, onClose, onUpdated, updateBudg
   const departmentLabel = joinLabel(budget?.department_code_snapshot, budget?.department_name_snapshot)
   const classLabel = joinLabel(budget?.class_code_snapshot, budget?.class_name_snapshot)
 
+  // Tahun periode adalah bagian dari budget code otomatis, dan budget code tidak pernah berubah.
+  const isPeriodYearLocked = isGeneratedBudgetCode(budget)
+
   const updateValue = (fieldName, value) => {
     setFormValues((currentValues) => ({ ...currentValues, [fieldName]: value }))
     setFieldErrors((currentErrors) =>
@@ -105,7 +108,6 @@ function EditBudgetForm({ eyebrow, title, budget, onClose, onUpdated, updateBudg
       return
     }
 
-    const normalizedBudgetCode = formValues.budget_code.trim().toUpperCase()
     const normalizedProjectName = formValues.project_name.trim()
     const budgetId = budget?.id
     const nextFieldErrors = {}
@@ -113,10 +115,6 @@ function EditBudgetForm({ eyebrow, title, budget, onClose, onUpdated, updateBudg
     if (budgetId === undefined || budgetId === null) {
       setSubmitError('Data budget tidak ditemukan.')
       return
-    }
-
-    if (!normalizedBudgetCode) {
-      nextFieldErrors.budget_code = 'Budget code wajib diisi.'
     }
 
     if (!normalizedProjectName) {
@@ -147,7 +145,8 @@ function EditBudgetForm({ eyebrow, title, budget, onClose, onUpdated, updateBudg
 
     try {
       const response = await updateBudget(budgetId, {
-        budget_code: normalizedBudgetCode,
+        // Dikirim apa adanya: backend mewajibkan kode yang sama persis dengan data tersimpan.
+        budget_code: budget.budget_code,
         project_name: normalizedProjectName,
         budget_type_id: formValues.budget_type_id,
         period_year: Number(formValues.period_year),
@@ -205,13 +204,12 @@ function EditBudgetForm({ eyebrow, title, budget, onClose, onUpdated, updateBudg
     >
       <BudgetFieldGrid>
         <BudgetTextField
-          required
           label="Budget Code"
-          placeholder="Input budget code"
-          value={formValues.budget_code}
-          disabled={isSubmitting}
+          value={budget?.budget_code || '-'}
           error={fieldErrors.budget_code}
-          onChange={(event) => updateValue('budget_code', event.target.value)}
+          helperText="Budget code tidak dapat diubah."
+          slotProps={readOnlySlotProps}
+          sx={readOnlySx}
         />
         <BudgetTextField
           required
@@ -261,17 +259,28 @@ function EditBudgetForm({ eyebrow, title, budget, onClose, onUpdated, updateBudg
           />
         </BudgetFieldFull>
 
-        <BudgetSelectField
-          required
-          disableClearable
-          label="Period Year"
-          placeholder="Pilih tahun"
-          value={formValues.period_year}
-          options={yearOptions}
-          disabled={isSubmitting}
-          error={fieldErrors.period_year}
-          onChange={(value) => updateValue('period_year', value)}
-        />
+        {isPeriodYearLocked ? (
+          <BudgetTextField
+            label="Period Year"
+            value={formValues.period_year}
+            error={fieldErrors.period_year}
+            helperText="Tahun mengikuti budget code."
+            slotProps={readOnlySlotProps}
+            sx={readOnlySx}
+          />
+        ) : (
+          <BudgetSelectField
+            required
+            disableClearable
+            label="Period Year"
+            placeholder="Pilih tahun"
+            value={formValues.period_year}
+            options={yearOptions}
+            disabled={isSubmitting}
+            error={fieldErrors.period_year}
+            onChange={(value) => updateValue('period_year', value)}
+          />
+        )}
         <BudgetSelectField
           required
           disableClearable

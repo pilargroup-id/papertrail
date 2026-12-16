@@ -3,6 +3,7 @@
   --app-navbar-border: rgba(255, 255, 255, 0.16);
   --app-navbar-text: #fff;
   --app-navbar-text-strong: #fff;
+  --app-navbar-text-muted: #d8e1ed;
   --app-navbar-hover-bg: rgba(255, 255, 255, 0.08);
   position: relative;
   z-index: 1100;
@@ -235,83 +236,59 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
 }
 
-.app-navbar__icon-btn {
-  display: inline-flex;
+.app-navbar__profile {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  padding: 0;
+  gap: 8px;
+  min-width: 0;
+  max-width: 224px;
+  min-height: 40px;
+  padding: 4px 8px;
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: var(--app-navbar-text);
-  cursor: pointer;
-}
-
-.app-navbar__icon-btn:hover {
-  background: var(--app-navbar-hover-bg);
   color: var(--app-navbar-text-strong);
 }
 
-.app-navbar .app-navbar__organization {
-  flex-shrink: 0;
-  min-height: 36px;
-  margin-left: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.32);
-  font-weight: 600;
+button.app-navbar__profile {
+  cursor: pointer;
+  transition: background 150ms ease;
 }
 
-.app-navbar__actions > .app-navbar__profile-wrap {
-  min-width: 0;
-  margin-left: 12px;
-  padding-left: 16px;
+button.app-navbar__profile:hover,
+button.app-navbar__profile[aria-expanded='true'] {
+  background: var(--app-navbar-hover-bg);
+}
+
+.app-navbar__return {
+  flex-shrink: 0;
+  padding-left: 8px;
   border-left: 1px solid var(--app-navbar-border);
 }
 
-.app-navbar .app-navbar__back-btn {
+.app-navbar__back-link {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  height: 36px;
-  margin-left: 12px;
-  padding: 0 14px 0 12px;
-  border: 1px solid rgba(255, 255, 255, 0.32);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--app-navbar-text-strong);
+  justify-content: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: var(--app-navbar-text-muted);
   font-size: 13px;
-  font-weight: 600;
-  line-height: 1;
+  font-weight: 500;
+  line-height: 1.3;
   text-decoration: none;
   white-space: nowrap;
-  transition: background 150ms ease, border-color 150ms ease;
+  transition: background 150ms ease, color 150ms ease;
 }
 
-.app-navbar .app-navbar__back-btn:hover {
-  border-color: rgba(255, 255, 255, 0.5);
-  background: rgba(255, 255, 255, 0.14);
-  color: var(--app-navbar-text-strong);
-}
-
-.app-navbar .app-navbar__back-btn:focus-visible {
-  outline: 2px solid var(--app-navbar-text-strong);
-  outline-offset: 2px;
-}
-
-.app-navbar .app-navbar__profile {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  max-width: 220px;
-  padding: 4px;
+.app-navbar__back-link:hover {
+  background: var(--app-navbar-hover-bg);
   color: var(--app-navbar-text-strong);
 }
 
@@ -322,17 +299,16 @@
   flex-shrink: 0;
   width: 32px;
   height: 32px;
-  border: 1px solid rgba(255, 255, 255, 0.24);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--app-navbar-text-strong);
+  background: #e4ebf5;
+  color: #344968;
   font-size: 11px;
   font-weight: 700;
 }
 
 .app-navbar__profile-details {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
   text-align: left;
 }
@@ -346,16 +322,17 @@
 }
 
 .app-navbar__profile-details strong {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
 .app-navbar__profile-details small {
-  color: var(--app-navbar-text);
+  color: var(--app-navbar-text-muted);
   font-size: 11px;
 }
 
-.app-navbar button:focus-visible {
+.app-navbar button:focus-visible,
+.app-navbar__back-link:focus-visible {
   outline: 2px solid var(--app-navbar-text-strong);
   outline-offset: 2px;
 }
@@ -399,11 +376,9 @@
 }
 
 @container app-header (max-width: 639px) {
-  .app-navbar .app-navbar__back-btn {
-    width: 36px;
-    margin-left: 8px;
+  .app-navbar__back-link {
+    width: 40px;
     padding: 0;
-    justify-content: center;
   }
 
   .app-navbar__back-label {
@@ -415,15 +390,6 @@
   .app-navbar__container {
     padding-right: 12px;
     padding-left: 12px;
-  }
-
-  .app-navbar__profile-details {
-    display: none;
-  }
-
-  .app-navbar__actions > .app-navbar__profile-wrap {
-    margin-left: 4px;
-    padding-left: 8px;
   }
 }
 

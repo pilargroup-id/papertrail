@@ -339,14 +339,21 @@ function BudgetsPage(props) {
     return () => controller.abort()
   }, [searchQuery, reloadToken, budgetScope, scopeErrorMessage])
 
-  const handleVendorCreated = () => {
+  const handleVendorCreated = (response) => {
+    const budgetCode = getVendorFromResponse(response)?.budget_code
+
+    setSuccessMessage(`Budget berhasil dibuat${budgetCode ? ` dengan kode ${budgetCode}` : ''}.`)
     setReloadToken((currentValue) => currentValue + 1)
   }
 
-  const handleImportCompleted = ({ applied = 0, skipped = 0 } = {}) => {
-    setSuccessMessage(
-      `Import budget berhasil: ${applied} data ditambahkan${skipped ? `, ${skipped} dilewati` : ''}.`,
-    )
+  const handleImportCompleted = ({ created = 0, updated = 0, skipped = 0 } = {}) => {
+    const summary = [
+      `${created} data ditambahkan`,
+      updated ? `${updated} diperbarui` : '',
+      skipped ? `${skipped} dilewati` : '',
+    ].filter(Boolean)
+
+    setSuccessMessage(`Import budget berhasil: ${summary.join(', ')}.`)
     setReloadToken((currentValue) => currentValue + 1)
   }
 
@@ -537,6 +544,7 @@ function BudgetsPage(props) {
             onError={(error) => setExportError(error.message || 'Gagal mengunduh data budget.')}
           />
           <ButtonCreateBudgets
+            onClick={() => setSuccessMessage('')}
             dialogProps={{
               onCreated: handleVendorCreated,
             }}

@@ -187,6 +187,16 @@ const columnsDataTableBudgetType = [
     minWidth: 220,
   },
   {
+    key: 'budget_usage',
+    header: 'Used & Reserved',
+    accessor: (budget) => (Number(budget?.budget_used) || 0) + (Number(budget?.budget_reserved) || 0),
+    type: 'identity',
+    showAvatar: false,
+    titleAccessor: (budget) => `Used: ${formatRupiah(budget?.budget_used)}`,
+    subtitleAccessor: (budget) => `Reserved: ${formatRupiah(budget?.budget_reserved)}`,
+    minWidth: 220,
+  },
+  {
     key: 'period',
     header: 'Periode',
     accessor: formatPeriod,

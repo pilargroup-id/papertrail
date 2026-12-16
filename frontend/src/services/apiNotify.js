@@ -93,6 +93,13 @@ const describe = (method, path, requestData) => {
     return null
   }
 
+  // Satu endpoint POST untuk memberi dan mencabut akses, dibedakan oleh is_active.
+  if (segments.includes('budget-import-users')) {
+    return Number(requestData?.is_active) === 0
+      ? { success: 'Akses import budget dicabut', failure: 'Gagal mencabut akses import budget' }
+      : { success: 'Akses import budget diberikan', failure: 'Gagal memberikan akses import budget' }
+  }
+
   const entity = ENTITY_LABELS[entityKey] || 'Data'
   const entityLower = entityKey === 'frp' || entityKey === 'rp' ? entity : entity.toLowerCase()
 

@@ -7931,10 +7931,6 @@ table.users-table {
     overflow: visible;
   }
 
-  .background-main {
-    display: none;
-  }
-
   .header-content {
     padding: 0.6rem 1rem;
   }

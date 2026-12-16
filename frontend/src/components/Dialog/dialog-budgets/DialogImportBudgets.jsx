@@ -35,7 +35,46 @@ const modeOptions = [
     label: 'Lewati duplikat',
     hint: 'Data yang sudah terdaftar dilewati, sisanya tetap diimport.',
   },
+  {
+    value: 'UPSERT',
+    label: 'Tambah & perbarui',
+    hint: 'Budget code yang sudah terdaftar diperbarui, sisanya ditambahkan. Untuk memperbarui, cukup isi budget_code dan kolom yang ingin diubah.',
+  },
 ]
+
+// Pesan perlindungan saldo dari backend (validate maupun pengecekan ulang saat import).
+const balanceErrorRules = [
+  {
+    pattern: /budget_amount must be >= reserved \+ used|below (?:reserved \+ used|used \+ reserved)/i,
+    message: 'Nominal budget tidak boleh lebih kecil dari Used + Reserved.',
+  },
+  {
+    pattern: /cannot change .*(?:reserved|used)/i,
+    message: 'Company, department, dan class tidak dapat diubah karena budget sudah memiliki Used/Reserved.',
+  },
+]
+
+function formatImportError(message) {
+  const text = String(message ?? '').replace(/^Import validation failed:\s*/i, '')
+
+  return text
+    .split('; ')
+    .map((part) => {
+      const rule = balanceErrorRules.find(({ pattern }) => pattern.test(part))
+
+      if (!rule) {
+        return part
+      }
+
+      const row = part.match(/^\w+ row (\d+):/i)?.[1]
+      const budgetCode = part.match(/^Budget ([^\s:]+)/)?.[1]
+      const location = row ? `Baris ${row}: ` : budgetCode ? `Budget ${budgetCode}: ` : ''
+
+      return `${location}${rule.message}`
+    })
+    .filter((part, index, parts) => parts.indexOf(part) === index)
+    .join('; ')
+}
 
 const sheetLabels = {
   Budgets: 'Budget',
@@ -125,6 +164,7 @@ function ValidationReport({ report, errors }) {
               <th scope="col">Sheet</th>
               <th scope="col">Total</th>
               <th scope="col">Baru</th>
+              <th scope="col">Diperbarui</th>
               <th scope="col">Dilewati</th>
             </tr>
           </thead>
@@ -134,6 +174,7 @@ function ValidationReport({ report, errors }) {
                 <th scope="row">{sheetLabels[item.sheet] ?? item.sheet}</th>
                 <td>{item.total}</td>
                 <td>{item.insert}</td>
+                <td>{item.update ?? 0}</td>
                 <td>{item.skip}</td>
               </tr>
             ))}
@@ -158,7 +199,9 @@ function ValidationReport({ report, errors }) {
           )}
         </Alert>
       ) : (
-        <Alert severity="success">File valid dan siap diimport.</Alert>
+        <Alert severity="success">
+          File valid dan siap diimport. Saldo dan akses dicek ulang saat import dijalankan.
+        </Alert>
       )}
     </Stack>
   )
@@ -222,7 +265,7 @@ function DialogImportBudgets({ onClose, onImported }) {
     try {
       await task()
     } catch (error) {
-      setSubmitError(error.message || 'Terjadi kesalahan. Silakan coba lagi.')
+      setSubmitError(formatImportError(error.message) || 'Terjadi kesalahan. Silakan coba lagi.')
     } finally {
       busy.current = false
       setStatus('idle')
@@ -250,17 +293,33 @@ function DialogImportBudgets({ onClose, onImported }) {
         setValidation({
           valid: Boolean(payload.valid),
           report: Array.isArray(payload.report) ? payload.report : [],
-          errors: Array.isArray(payload.errors) ? payload.errors : [],
+          errors: Array.isArray(payload.errors)
+            ? [...new Set(payload.errors.map(formatImportError))]
+            : [],
         })
       })
       return
     }
 
     runTask('importing', async () => {
-      const response = await api.dataExchange.import(DATA_EXCHANGE_GROUP, file, mode, DATA_EXCHANGE_OPTIONS)
+      let response
+      try {
+        response = await api.dataExchange.import(DATA_EXCHANGE_GROUP, file, mode, DATA_EXCHANGE_OPTIONS)
+      } catch (error) {
+        // Saldo bisa berubah sejak validasi, jadi file harus divalidasi ulang sebelum dicoba lagi.
+        setValidation(null)
+        throw error
+      }
+
       const payload = getResponsePayload(response)
+      const applied = Number(payload.applied) || 0
+      const report = Array.isArray(payload.report) ? payload.report : []
+      const created = report.reduce((total, item) => total + (Number(item.insert) || 0), 0)
+
       onImported?.({
-        applied: Number(payload.applied) || 0,
+        created,
+        // report.update ikut menghitung baris tanpa perubahan, sedangkan applied tidak.
+        updated: Math.max(0, applied - created),
         skipped: Number(payload.skipped) || 0,
       })
     })
@@ -317,7 +376,7 @@ function DialogImportBudgets({ onClose, onImported }) {
               </Typography>
               <Typography variant="caption" component="p" color="text.secondary">
                 Isi sheet <strong>Budgets</strong> pakai ID dari sheet <strong>Referensi</strong>. Nama
-                company/department terisi otomatis. Budget yang sudah ada tidak bisa diubah lewat import.
+                company/department terisi otomatis. Budget code tidak bisa diubah lewat import.
               </Typography>
             </Box>
             <Button
@@ -370,6 +429,22 @@ function DialogImportBudgets({ onClose, onImported }) {
             <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.75 }}>
               {activeMode?.hint}
             </Typography>
+            {mode === 'UPSERT' && (
+              <Alert severity="info" sx={{ mt: 1.25 }}>
+                <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                  Nominal budget memiliki perlindungan saldo
+                </Typography>
+                <Box component="ul" sx={{ m: 0, pl: 2.25 }}>
+                  <li>Nominal baru tidak boleh lebih kecil dari Used + Reserved.</li>
+                  <li>Remaining dihitung otomatis: nominal baru − Used − Reserved.</li>
+                  <li>Used dan Reserved tidak bisa diubah lewat Excel.</li>
+                  <li>
+                    Company, department, dan class hanya bisa diubah bila budget belum memiliki Used/Reserved.
+                  </li>
+                  <li>Jika satu baris gagal, seluruh import dibatalkan.</li>
+                </Box>
+              </Alert>
+            )}
           </Box>
 
           <Box>

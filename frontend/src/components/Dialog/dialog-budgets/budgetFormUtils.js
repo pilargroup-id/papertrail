@@ -64,6 +64,27 @@ export function joinLabel(...parts) {
   return parts.filter(Boolean).join(' - ')
 }
 
+export const readOnlySlotProps = { input: { readOnly: true }, inputLabel: { shrink: true } }
+export const readOnlySx = { '& .MuiInputBase-root': { bgcolor: 'rgba(24, 43, 88, 0.04)' } }
+
+/** Awalan budget code dari backend: `{department_code}{YY}`, mis. "SIT26". Kosong jika data belum lengkap. */
+export function getBudgetCodePrefix(departmentCode, periodYear) {
+  const code = String(departmentCode ?? '').trim().toUpperCase()
+  const year = Number(periodYear)
+
+  return code && Number.isInteger(year) && year >= 2000 && year <= 2099
+    ? `${code}${String(year).slice(-2)}`
+    : ''
+}
+
+/** True jika kode memakai format otomatis (mis. "SIT2601"), bukan kode lama. */
+export function isGeneratedBudgetCode(budget) {
+  const prefix = getBudgetCodePrefix(budget?.department_code_snapshot, budget?.period_year)
+  const code = String(budget?.budget_code ?? '').trim().toUpperCase()
+
+  return Boolean(prefix) && code.startsWith(prefix) && /^\d{2,}$/.test(code.slice(prefix.length))
+}
+
 export function mapBudgetTypeOptions(budgetTypes) {
   return budgetTypes.map((budgetType) => {
     const id = getFirstValue(budgetType, ['id', 'budget_type_id'])

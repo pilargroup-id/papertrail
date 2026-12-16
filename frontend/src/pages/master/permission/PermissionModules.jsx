@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import api from '../../../../services/api.js'
+import api from '../../../services/api.js'
 
-import Switch from '../../../../components/forms/Switch.jsx'
-import DataTablePermissionModules from '../../../../components/table/master-table/permission-modules/DataTablePermissionModules.jsx'
-import DialogEditPermissionModules from '../../../../components/Dialog/dialog-permission-modules/DialogEditPermissionModules.jsx'
+import Switch from '../../../components/forms/Switch.jsx'
+import DataTablePermissionModules from '../../../components/table/master-table/permission-modules/DataTablePermissionModules.jsx'
+import DialogEditPermissionModules from '../../../components/Dialog/dialog-permission-modules/DialogEditPermissionModules.jsx'
 
-import ButtonCreatePermissionModule from '../../../../components/button/button-permission-modules/ButtonCreatePermissionModules.jsx'
+import ButtonCreatePermissionModule from '../../../components/button/button-permission-modules/ButtonCreatePermissionModules.jsx'
 
 function getRowsFromResponse(response) {
   if (Array.isArray(response)) {

@@ -268,6 +268,7 @@ const PRINT_STYLES = `
   }
   .rp-print__approval-label {
     padding: 1px 4px;
+    font-weight: 700;
     line-height: 1.5;
     text-align: center;
     border-bottom: 1px solid #1a1a1a;

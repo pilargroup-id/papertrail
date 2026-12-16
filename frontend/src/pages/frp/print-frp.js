@@ -500,6 +500,7 @@ const PRINT_STYLES = `
   .frp-print__party-label,
   .frp-print__sign-label {
     padding: 1px 4px;
+    font-weight: 700;
     line-height: 1.5;
     text-align: center;
     border-bottom: 1px solid #1a1a1a;

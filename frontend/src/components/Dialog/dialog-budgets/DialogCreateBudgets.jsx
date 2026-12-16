@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { InputAdornment } from '@mui/material'
 
 import api from '../../../services/api.js'
-import { getDepartmentOptionsForCompany } from '../../../services/organizationContext.js'
 import {
   BudgetFieldFull,
   BudgetFieldGrid,
@@ -14,11 +13,14 @@ import {
   currentMonth,
   currentYear,
   findOption,
+  getBudgetCodePrefix,
   getFirstValue,
   getRowsFromResponse,
   joinLabel,
   loadActiveBudgetTypeOptions,
   monthOptions,
+  readOnlySlotProps,
+  readOnlySx,
   yearOptions,
 } from './budgetFormUtils.js'
 
@@ -31,15 +33,6 @@ const initialFormValues = {
   budget_amount: '',
   period_year: currentYear,
   period_month: currentMonth,
-}
-
-function generateCodeFromName(name) {
-  return String(name ?? '')
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
 }
 
 function mapCompanyOptions(companies) {
@@ -67,54 +60,68 @@ function mapDepartmentOptions(departments) {
       ['class_name', 'department_class', 'class', 'department_class_snapshot'],
       name,
     )
+    const classLabel = getFirstValue(
+      department,
+      ['class', 'department_class', 'class_name', 'name', 'department_name'],
+      `Class #${id ?? '-'}`,
+    )
 
     return {
       value: id,
       label: joinLabel(code, name),
       companyId: String(getFirstValue(department, ['company_id', 'business_unit_id'])),
+      parentId: String(getFirstValue(department, ['parent_id', 'parent_department_id'])),
       isPrimary: Number(department?.is_primary) === 1,
-      meta: { code, name, className },
+      meta: { code, name, className, classLabel },
     }
   })
 }
 
-function mapClassOptions(departments) {
-  const uniqueOptions = new Map()
+/** Hanya department yang benar-benar terdaftar di company terpilih. */
+function getCompanyDepartments(departmentOptions, companyId) {
+  if (!companyId) {
+    return []
+  }
 
-  departments.forEach((department) => {
-    const id = getFirstValue(department, ['id', 'department_id', 'uuid'])
-    const code = getFirstValue(department, ['code', 'department_code'])
-    const className = getFirstValue(
-      department,
-      ['class', 'department_class', 'class_name', 'name', 'department_name'],
-      `Class #${id ?? '-'}`,
-    )
-    const optionKey = `${id}-${className}`
+  return departmentOptions.filter((option) => option.companyId === String(companyId))
+}
 
-    if (!uniqueOptions.has(optionKey)) {
-      uniqueOptions.set(optionKey, {
-        value: id,
-        label: joinLabel(code, className),
-        isPrimary: Number(department?.is_primary) === 1,
-        meta: { code, name: className, className },
-      })
-    }
-  })
+/** Class milik department terpilih: class department itu sendiri, lalu department turunannya. */
+function getDepartmentClasses(companyDepartments, departmentId) {
+  const department = findOption(companyDepartments, departmentId)
 
-  return Array.from(uniqueOptions.values())
+  if (!department) {
+    return []
+  }
+
+  const children = companyDepartments.filter(
+    (option) => option !== department && option.parentId === String(department.value),
+  )
+
+  return [department, ...children].map(({ value, meta }) => ({
+    value,
+    label: joinLabel(meta.code, meta.classLabel),
+    meta: { code: meta.code, name: meta.classLabel, className: meta.classLabel },
+  }))
 }
 
 function pickDefaultValue(options) {
   return (options.find((option) => option.isPrimary) ?? options[0])?.value ?? ''
 }
 
-/** Department tetap jika masih milik company terpilih, selain itu pakai default company tsb. */
-function pickDepartmentForCompany(departmentOptions, companyId, currentDepartmentId) {
-  const companyDepartments = getDepartmentOptionsForCompany(departmentOptions, String(companyId))
+/**
+ * Samakan department dan class dengan pilihan di atasnya (company -> department -> class).
+ * Pilihan yang masih valid dipertahankan, selain itu diganti ke default.
+ */
+function syncScope(values, departmentOptions) {
+  const companyDepartments = getCompanyDepartments(departmentOptions, values.company_id)
+  const departmentId =
+    findOption(companyDepartments, values.department_id)?.value ?? pickDefaultValue(companyDepartments)
+  const classes = getDepartmentClasses(companyDepartments, departmentId)
+  const classDepartmentId =
+    findOption(classes, values.class_department_id)?.value ?? classes[0]?.value ?? ''
 
-  return (
-    findOption(companyDepartments, currentDepartmentId)?.value ?? pickDefaultValue(companyDepartments)
-  )
+  return { ...values, department_id: departmentId, class_department_id: classDepartmentId }
 }
 
 function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
@@ -124,7 +131,6 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [companyOptions, setCompanyOptions] = useState([])
   const [departmentOptions, setDepartmentOptions] = useState([])
-  const [classOptions, setClassOptions] = useState([])
   const [budgetTypeOptions, setBudgetTypeOptions] = useState([])
   const [isOptionsLoading, setIsOptionsLoading] = useState(true)
   const [optionsError, setOptionsError] = useState('')
@@ -136,12 +142,14 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
     )
   }
 
-  const handleCompanyChange = (companyId) => {
-    updateValue('company_id', companyId)
-    updateValue(
-      'department_id',
-      pickDepartmentForCompany(departmentOptions, companyId, formValues.department_id),
-    )
+  const updateScope = (changes) => {
+    setFormValues((currentValues) => syncScope({ ...currentValues, ...changes }, departmentOptions))
+    setFieldErrors((currentErrors) => ({
+      ...currentErrors,
+      company_id: '',
+      department_id: '',
+      class_department_id: '',
+    }))
   }
 
   useEffect(() => {
@@ -154,30 +162,21 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
           api.directory.departments.list(undefined, { signal: controller.signal }),
           loadActiveBudgetTypeOptions(controller.signal),
         ])
-        const departments = getRowsFromResponse(departmentsResponse)
         const nextCompanyOptions = mapCompanyOptions(getRowsFromResponse(companiesResponse))
-        const nextDepartmentOptions = mapDepartmentOptions(departments)
-        const nextClassOptions = mapClassOptions(departments)
+        const nextDepartmentOptions = mapDepartmentOptions(getRowsFromResponse(departmentsResponse))
 
         setCompanyOptions(nextCompanyOptions)
         setDepartmentOptions(nextDepartmentOptions)
-        setClassOptions(nextClassOptions)
         setBudgetTypeOptions(nextBudgetTypeOptions)
-        setFormValues((currentValues) => {
-          const companyId = currentValues.company_id || pickDefaultValue(nextCompanyOptions)
-
-          return {
-            ...currentValues,
-            company_id: companyId,
-            department_id: pickDepartmentForCompany(
-              nextDepartmentOptions,
-              companyId,
-              currentValues.department_id,
-            ),
-            class_department_id:
-              currentValues.class_department_id || pickDefaultValue(nextClassOptions),
-          }
-        })
+        setFormValues((currentValues) =>
+          syncScope(
+            {
+              ...currentValues,
+              company_id: currentValues.company_id || pickDefaultValue(nextCompanyOptions),
+            },
+            nextDepartmentOptions,
+          ),
+        )
       } catch (error) {
         if (error.name === 'AbortError') {
           return
@@ -196,6 +195,9 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
     return () => controller.abort()
   }, [])
 
+  const companyDepartmentOptions = getCompanyDepartments(departmentOptions, formValues.company_id)
+  const classOptions = getDepartmentClasses(companyDepartmentOptions, formValues.department_id)
+
   const handleSubmit = async (event) => {
     event.preventDefault()
 
@@ -204,18 +206,15 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
     }
 
     const normalizedProjectName = formValues.project_name.trim()
-    const normalizedBudgetCode = generateCodeFromName(normalizedProjectName)
     const amountText = String(formValues.budget_amount).trim()
     const budgetAmount = Number(amountText)
     const selectedCompany = findOption(companyOptions, formValues.company_id)
-    const selectedDepartment = findOption(departmentOptions, formValues.department_id)
+    const selectedDepartment = findOption(companyDepartmentOptions, formValues.department_id)
     const selectedClass = findOption(classOptions, formValues.class_department_id)
     const nextFieldErrors = {}
 
     if (!normalizedProjectName) {
       nextFieldErrors.project_name = 'Budget name wajib diisi.'
-    } else if (!normalizedBudgetCode) {
-      nextFieldErrors.project_name = 'Budget name harus mengandung huruf atau angka.'
     }
 
     if (!formValues.company_id) {
@@ -256,8 +255,8 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
     setIsSubmitting(true)
 
     try {
+      // budget_code tidak dikirim: backend yang membuatnya dari department, tahun, dan nomor urut.
       const response = await api.budgets.create({
-        budget_code: normalizedBudgetCode,
         company_id: formValues.company_id,
         company_code_snapshot: selectedCompany?.meta?.code ?? '',
         company_name_snapshot: selectedCompany?.meta?.name ?? selectedCompany?.label ?? '',
@@ -287,8 +286,8 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
 
       if (errors) {
         setFieldErrors({
-          // Budget code dibuat dari budget name, jadi error-nya ditampilkan di field nama.
-          project_name: errors.project_name || errors.budget_code || '',
+          budget_code: errors.budget_code || '',
+          project_name: errors.project_name || '',
           company_id: errors.company_id || '',
           department_id: errors.department_id || '',
           class_department_id: errors.class_department_id || '',
@@ -306,9 +305,9 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
   }
 
   const isScopeDisabled = isSubmitting || isOptionsLoading
-  const companyDepartmentOptions = getDepartmentOptionsForCompany(
-    departmentOptions,
-    String(formValues.company_id),
+  const budgetCodePrefix = getBudgetCodePrefix(
+    findOption(companyDepartmentOptions, formValues.department_id)?.meta?.code,
+    formValues.period_year,
   )
 
   return (
@@ -333,11 +332,6 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
             value={formValues.project_name}
             disabled={isSubmitting}
             error={fieldErrors.project_name}
-            helperText={
-              formValues.project_name.trim()
-                ? `Budget code: ${generateCodeFromName(formValues.project_name) || '-'}`
-                : undefined
-            }
             onChange={(event) => updateValue('project_name', event.target.value)}
           />
         </BudgetFieldFull>
@@ -354,7 +348,7 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
           loading={isOptionsLoading}
           disabled={isScopeDisabled}
           error={fieldErrors.company_id}
-          onChange={handleCompanyChange}
+          onChange={(value) => updateScope({ company_id: value })}
         />
         <BudgetSelectField
           required
@@ -382,7 +376,7 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
           loading={isOptionsLoading}
           disabled={isScopeDisabled}
           error={fieldErrors.department_id}
-          onChange={(value) => updateValue('department_id', value)}
+          onChange={(value) => updateScope({ department_id: value })}
         />
         <BudgetSelectField
           required
@@ -390,7 +384,7 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
           label="Class"
           placeholder="Pilih class"
           loadingText="Memuat class..."
-          noOptionsText="Class tidak ditemukan."
+          noOptionsText="Tidak ada class di department ini."
           value={formValues.class_department_id}
           options={classOptions}
           loading={isOptionsLoading}
@@ -438,6 +432,17 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
           error={fieldErrors.period_month}
           onChange={(value) => updateValue('period_month', value)}
         />
+
+        <BudgetFieldFull>
+          <BudgetTextField
+            label="Budget Code"
+            value={budgetCodePrefix ? `${budgetCodePrefix}XX` : 'Otomatis'}
+            error={fieldErrors.budget_code}
+            helperText="Dibuat otomatis dari kode department, tahun periode, dan nomor urut (XX) saat budget disimpan."
+            slotProps={readOnlySlotProps}
+            sx={readOnlySx}
+          />
+        </BudgetFieldFull>
       </BudgetFieldGrid>
     </BudgetFormDialog>
   )
