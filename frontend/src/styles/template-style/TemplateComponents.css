@@ -3704,6 +3704,7 @@ table.users-table {
   --frp-icon-focus: rgba(245, 158, 11, 0.18);
 }
 
+.users-table-wrapper.frp-table--actions .frp-icon-button--more,
 .users-table-wrapper.frp-table--actions .frp-icon-button--edit,
 .users-table-wrapper.rp-table--actions .frp-icon-button--edit {
   --frp-icon-color: #1d4ed8;
@@ -5451,6 +5452,17 @@ table.users-table {
   border-color: rgba(24, 43, 88, 0.18);
   background: rgba(24, 43, 88, 0.08);
   box-shadow: 0 10px 24px rgba(16, 28, 54, 0.08);
+}
+
+.detail-card-mobile__action--more {
+  border-color: rgba(59, 130, 246, 0.28);
+  background: rgba(59, 130, 246, 0.12);
+  color: #1d4ed8;
+}
+
+.detail-card-mobile__action--more:hover:not(:disabled) {
+  border-color: rgba(59, 130, 246, 0.44);
+  background: #eff6ff;
 }
 
 .detail-card-mobile__action--success {

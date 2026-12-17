@@ -268,7 +268,16 @@ export function canCurrentUserRejectRp(rp, currentUser) {
   return canCurrentUserApproveRp(rp, currentUser)
 }
 
+// RP yang sudah dibuat menjadi FRP (atau sudah punya nomor FRP) tidak bisa di-revert; sama dengan
+// validasi revertRp di backend/src/services/rp/rp.service.js.
 export function canCurrentUserRevertRp(rp, currentUser) {
+  if (
+    getRpFrpConversionStatus(rp) !== 'NOT_CREATED' ||
+    getFirstValue(rp, ['converted_frp_number', 'convertedFrpNumber'], '') !== ''
+  ) {
+    return false
+  }
+
   if (!canAccessFrpButton(currentUser, 'revert') || isRpCreator(currentUser, rp)) {
     return false
   }

@@ -1,13 +1,11 @@
+import { useState } from 'react'
+
 import DataTableAction, { DataTableStatus } from '../../DataTableAction.jsx'
-import ButtonEditBudgets from '../../../button/button-budgets/ButtonEditBudgets.jsx'
+import MenuBudgetActions from './MenuBudgetActions.jsx'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
-import { SwitchHorizontal01 } from '../../../layoute/TemplateIcons.jsx'
-
-function EditActionButton(props) {
-  return <ButtonEditBudgets {...props} showLabel />
-}
+import { Edit03, MoreVertical, SwitchHorizontal01 } from '../../../layoute/TemplateIcons.jsx'
 
 function AdjustIcon({ size = 16 }) {
   return <TuneRoundedIcon aria-hidden="true" sx={{ fontSize: size }} />
@@ -17,13 +15,14 @@ function HistoryIcon({ size = 16 }) {
   return <HistoryRoundedIcon aria-hidden="true" sx={{ fontSize: size }} />
 }
 
-function LabeledActionButton({ label, icon: Icon, disabled, onClick }) {
+function MoreActionButton({ label, icon: Icon, disabled, onClick }) {
   return (
     <button
       type="button"
-      className="users-table__icon-button frp-icon-button frp-icon-button--with-label"
+      className="users-table__icon-button frp-icon-button frp-icon-button--with-label frp-icon-button--more"
+      aria-haspopup="menu"
       disabled={disabled}
-      title={label}
+      title="Lihat aksi budget"
       onClick={onClick}
     >
       <Icon size={16} aria-hidden="true" />
@@ -32,9 +31,15 @@ function LabeledActionButton({ label, icon: Icon, disabled, onClick }) {
   )
 }
 
-function MobileLabeledActionButton({ label, disabled, onClick }) {
+function MobileMoreActionButton({ label, disabled, onClick }) {
   return (
-    <button type="button" className="detail-card-mobile__action" disabled={disabled} onClick={onClick}>
+    <button
+      type="button"
+      className="detail-card-mobile__action detail-card-mobile__action--more"
+      aria-haspopup="menu"
+      disabled={disabled}
+      onClick={onClick}
+    >
       {label}
     </button>
   )
@@ -286,6 +291,9 @@ function DataTableBudgetType({
   className,
   ...props
 }) {
+  // Target tetap disimpan saat menu ditutup agar isi dan posisinya stabil selama animasi tutup.
+  const [actionTarget, setActionTarget] = useState(null)
+  const [isActionMenuOpen, setIsActionMenuOpen] = useState(false)
   const canOpenPeriodRecap = typeof onPeriodRecap === 'function'
   const columnsWithPeriod = canOpenPeriodRecap
     ? columns.map((column) =>
@@ -335,12 +343,13 @@ function DataTableBudgetType({
           },
         }
       : mobileCardWithPeriod
-  const defaultActions = [
+  const budgetActions = [
     typeof onEdit === 'function'
       ? {
           key: 'edit',
           label: 'Edit',
-          buttonComponent: EditActionButton,
+          description: 'Ubah data budget',
+          icon: Edit03,
           disabled: (budget) => isActionPending?.('edit', budget),
           onClick: onEdit,
         }
@@ -349,9 +358,8 @@ function DataTableBudgetType({
       ? {
           key: 'transfer',
           label: 'Transfer',
+          description: 'Pindahkan saldo ke budget lain',
           icon: SwitchHorizontal01,
-          buttonComponent: LabeledActionButton,
-          mobileButtonComponent: MobileLabeledActionButton,
           hidden: (budget) => !getIsBanksActive(budget),
           disabled: (budget) =>
             !budget?.id || !(Number(budget.budget_remaining) > 0) || isActionPending?.('transfer', budget),
@@ -362,9 +370,8 @@ function DataTableBudgetType({
       ? {
           key: 'adjust',
           label: 'Adjust',
+          description: 'Tambah atau kurangi budget',
           icon: AdjustIcon,
-          buttonComponent: LabeledActionButton,
-          mobileButtonComponent: MobileLabeledActionButton,
           hidden: (budget) => !getIsBanksActive(budget),
           disabled: (budget) => !budget?.id || isActionPending?.('adjust', budget),
           onClick: onAdjust,
@@ -374,32 +381,69 @@ function DataTableBudgetType({
       ? {
           key: 'history',
           label: 'History',
+          description: 'Lihat riwayat transaksi budget',
           icon: HistoryIcon,
-          buttonComponent: LabeledActionButton,
-          mobileButtonComponent: MobileLabeledActionButton,
           disabled: (budget) => !budget?.id,
           onClick: onHistory,
         }
       : null,
   ].filter(Boolean)
+  const defaultActions = budgetActions.length > 0
+    ? [
+        {
+          key: 'more',
+          label: 'More',
+          icon: MoreVertical,
+          buttonComponent: MoreActionButton,
+          mobileButtonComponent: MobileMoreActionButton,
+          disabled: (budget) => !budget?.id,
+          onClick: (budget, index, event) => {
+            setActionTarget({ budget, index, anchorEl: event.currentTarget })
+            setIsActionMenuOpen(true)
+          },
+        },
+      ]
+    : []
+  const menuActions = actionTarget
+    ? budgetActions
+        .filter((action) => !action.hidden?.(actionTarget.budget))
+        .map((action) => ({
+          ...action,
+          disabled: Boolean(action.disabled?.(actionTarget.budget)),
+          onClick: (event) => {
+            setIsActionMenuOpen(false)
+            action.onClick(actionTarget.budget, actionTarget.index, event)
+          },
+        }))
+    : []
   const resolvedActions = Array.isArray(actions) ? actions : defaultActions
 
   return (
-    <DataTableAction
-      rows={rows}
-      columns={resolvedColumns}
-      actions={resolvedActions}
-      useDefaultActions={false}
-      fitToRows
-      getRowId={getRowId}
-      tableLabel={tableLabel}
-      emptyMessage={emptyMessage}
-      mobileCard={resolvedMobileCard}
-      actionColumnPosition="start"
-      actionCellClassName="users-table__action-cell frp-table__action-cell"
-      className={['frp-table--actions', className].filter(Boolean).join(' ')}
-      {...props}
-    />
+    <>
+      <DataTableAction
+        rows={rows}
+        columns={resolvedColumns}
+        actions={resolvedActions}
+        useDefaultActions={false}
+        fitToRows
+        getRowId={getRowId}
+        tableLabel={tableLabel}
+        emptyMessage={emptyMessage}
+        mobileCard={resolvedMobileCard}
+        actionColumnPosition="start"
+        actionCellClassName="users-table__action-cell frp-table__action-cell"
+        className={['frp-table--actions', className].filter(Boolean).join(' ')}
+        {...props}
+      />
+      {actionTarget ? (
+        <MenuBudgetActions
+          anchorEl={actionTarget.anchorEl}
+          open={isActionMenuOpen}
+          actions={menuActions}
+          onClose={() => setIsActionMenuOpen(false)}
+        />
+      ) : null}
+    </>
   )
 }
 
