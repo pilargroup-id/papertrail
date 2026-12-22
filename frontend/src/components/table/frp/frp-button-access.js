@@ -262,21 +262,56 @@ export function canAccessFrpButton(user, action) {
   return false
 }
 
+function isFrpCreatedByCurrentUser(frp, currentUser) {
+  const currentUserId = getCurrentUserId(currentUser)
+  const requesterId = getFrpRequesterId(frp)
+
+  return currentUserId !== '' && requesterId !== '' && String(currentUserId) === String(requesterId)
+}
+
+// Harus sama dengan isFrpRequestedByManager di backend/src/services/frp/frp.service.js.
+// Berdasarkan snapshot jabatan pembuat saat FRP dibuat.
+export function isFrpRequestedByManager(frp) {
+  const jobLevelValue = Number(getFirstValue(frp, ['requested_by_job_level_value'], 0))
+
+  if (Number.isFinite(jobLevelValue) && jobLevelValue >= 4) {
+    return true
+  }
+
+  return [frp?.requested_by_job_position, frp?.requested_by_job_level_name]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+    .includes('manager')
+}
+
+// FRP buatan manager tidak perlu di-approve orang lain: manager pembuat meng-approve sendiri.
+export function isManagerSelfApprovalFrp(frp, currentUser) {
+  return (
+    Boolean(currentUser) &&
+    !isRpSourcedFrp(frp) &&
+    isFrpCreatedByCurrentUser(frp, currentUser) &&
+    (isManagerUser(currentUser) || isFrpRequestedByManager(frp))
+  )
+}
+
 export function canCurrentUserApproveFrp(frp, currentUser) {
   if (!currentUser || !isFrpPendingStatus(frp)) {
     return false
   }
 
-  const currentUserId = getCurrentUserId(currentUser)
-  const requesterId = getFrpRequesterId(frp)
-
-  if (currentUserId !== '' && requesterId !== '' && String(currentUserId) === String(requesterId)) {
-    return false
+  if (isFrpCreatedByCurrentUser(frp, currentUser)) {
+    return isManagerSelfApprovalFrp(frp, currentUser)
   }
 
   // FRP dari konversi RP (General Procurement) di-approve oleh Ass. Manager / Manager Product.
   if (isRpSourcedFrp(frp)) {
     return isProductAssistantManagerUser(currentUser)
+  }
+
+  // FRP buatan manager hanya di-approve oleh manager pembuatnya sendiri.
+  if (isFrpRequestedByManager(frp)) {
+    return false
   }
 
   if (!canAccessFrpButton(currentUser, 'approve')) {
@@ -292,12 +327,26 @@ export function canCurrentUserApproveFrp(frp, currentUser) {
 }
 
 export function canCurrentUserRejectFrp(frp, currentUser) {
+  // Pembuat tidak menolak FRP miliknya sendiri (cukup edit / approve sendiri).
+  if (isFrpCreatedByCurrentUser(frp, currentUser)) {
+    return false
+  }
+
   return canCurrentUserApproveFrp(frp, currentUser)
 }
 
 export function canCurrentUserEditFrp(frp, currentUser) {
   // FRP dari RP hanya ditinjau lewat approve/reject, tidak bisa diedit langsung.
-  if (isRpSourcedFrp(frp) || !canAccessFrpButton(currentUser, 'edit')) {
+  if (isRpSourcedFrp(frp)) {
+    return false
+  }
+
+  // Manager boleh mengedit FRP buatannya sendiri selama masih PENDING.
+  if (getFrpButtonAccessRole(currentUser) === 'manager') {
+    return isFrpPendingStatus(frp) && isFrpCreatedByCurrentUser(frp, currentUser)
+  }
+
+  if (!canAccessFrpButton(currentUser, 'edit')) {
     return false
   }
 

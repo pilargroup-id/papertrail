@@ -5,7 +5,7 @@ import DataTableFrp from '../../components/table/frp/DataTableFrp.jsx';
 import {
   canCurrentUserApproveFrp,
   canCurrentUserEditFrp,
-  isManagerUser,
+  canCurrentUserRejectFrp,
 } from '../../components/table/frp/frp-button-access.js';
 import FrpFilter from './FrpFilter.jsx'
 // Button Frp
@@ -192,7 +192,6 @@ function FrpPage(props) {
     FRP_MOBILE_STATUS_ALL
   const isAuthLoading = props.isAuthLoading ?? outletContext.isAuthLoading ?? false
   const shouldLoadFrp = !isAuthLoading && Boolean(currentUser)
-  const isManager = isManagerUser(currentUser)
   const activePageTitle = activePage?.title
   const pageTitle = activePageTitle && !['Page1', 'Page 1'].includes(activePageTitle) ? activePageTitle : 'FRP'
   const pageEyebrow = activePage?.eyebrow ?? 'Document Transaction'
@@ -681,27 +680,23 @@ function FrpPage(props) {
             sheetName="FRP"
             fileName="frp-export"
           />
-          {!isManager ? (
-            <ButtonCreateFrp
-              dialogProps={{
-                onCreated: handleFrpCreated,
-              }}
-            >
-              Create
-            </ButtonCreateFrp>
-          ) : null}
+          <ButtonCreateFrp
+            dialogProps={{
+              onCreated: handleFrpCreated,
+            }}
+          >
+            Create
+          </ButtonCreateFrp>
 
         </div>
       </div>
 
       {!selectedMobileDetailsFrp && !selectedMobileEditFrp && !isMobileCreateScreenOpen ? (
         <SearchFrp searchProps={searchProps}>
-          {!isManager ? (
-            <MobileButtonCreate
-              label="Create"
-              onClick={openMobileCreatePage}
-            />
-          ) : null}
+          <MobileButtonCreate
+            label="Create"
+            onClick={openMobileCreatePage}
+          />
         </SearchFrp>
       ) : null}
 
@@ -743,7 +738,7 @@ function FrpPage(props) {
           onPrint={handlePrintFrp}
           currentUser={currentUser}
           canApprove={(row) => canCurrentUserApproveFrp(row, currentUser)}
-          canReject={(row) => canCurrentUserApproveFrp(row, currentUser)}
+          canReject={(row) => canCurrentUserRejectFrp(row, currentUser)}
           isStatusUpdating={(vendor) => updatingStatusIds.has(String(vendor?.id))}
           onStatusChange={handleVendorStatusChange}
           mobileCard={{

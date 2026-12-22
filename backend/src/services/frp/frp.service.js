@@ -393,11 +393,40 @@ function isCrossDepartmentFrp(frp = {}) {
   return Boolean(budgetDepartmentId) && budgetDepartmentId !== Number(frp.department_id || 0);
 }
 
+// Manager pembuat FRP (berdasarkan snapshot jabatan saat FRP dibuat).
+function isFrpRequestedByManager(frp = {}) {
+  if (Number(frp.requested_by_job_level_value || 0) >= 4) {
+    return true;
+  }
+
+  const roleText = [frp.requested_by_job_position, frp.requested_by_job_level_name]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+  return roleText.includes('manager');
+}
+
+// FRP buatan manager tidak perlu di-approve orang lain: manager pembuat meng-approve sendiri.
+function isManagerSelfApprovalFrp(user = {}, frp = {}) {
+  return (
+    frp.source_module !== 'RP' &&
+    isFrpCreator(user, frp) &&
+    (isManagerLevel(user) || isFrpRequestedByManager(frp))
+  );
+}
+
 function canApproveFrp(user = {}, frp = {}) {
   if (frp.source_module === 'RP') {
     return !isFrpCreator(user, frp) && isProductAssistantManager(user);
   }
+
   if (isFrpCreator(user, frp)) {
+    return isManagerSelfApprovalFrp(user, frp);
+  }
+
+  // FRP buatan manager hanya di-approve oleh manager pembuatnya sendiri.
+  if (isFrpRequestedByManager(frp)) {
     return false;
   }
 
@@ -419,6 +448,11 @@ function canApproveFrp(user = {}, frp = {}) {
 }
 
 function canRejectFrp(user = {}, frp = {}) {
+  // Pembuat tidak menolak FRP miliknya sendiri (cukup edit / approve sendiri).
+  if (isFrpCreator(user, frp)) {
+    return false;
+  }
+
   return canApproveFrp(user, frp);
 }
 
@@ -855,26 +889,61 @@ async function createFrp(body = {}, user = {}, req = null) {
       notes: body.notes || null,
     });
 
+    // FRP buatan manager langsung APPROVED tanpa menunggu approval siapapun.
+    const isAutoApproved = isManagerLevel(user);
+    const finalStatus = isAutoApproved ? 'APPROVED' : 'PENDING';
+
+    if (isAutoApproved) {
+      for (const item of items) {
+        await finalizeBudget(conn, {
+          budgetId: item.budget_id,
+          amount: getItemBudgetAmount(item),
+          sourceModule: 'FRP',
+          sourceHeaderId: frpId,
+          sourceItemId: item.id,
+          user,
+          notes: `Finalize budget for ${frpNumber} (auto-approved manager)`,
+        });
+      }
+
+      await frpModel.updateFrpStatusApproved(conn, frpId, user);
+
+      await frpModel.insertFrpApprovalLog(conn, {
+        frp_request_id: frpId,
+        action: 'APPROVE',
+        from_status: 'PENDING',
+        to_status: 'APPROVED',
+        ...buildActorLogPayload(user),
+        notes: 'Auto-approved: FRP dibuat oleh manager',
+      });
+    }
+
     await activityLogService.createActivityLog(conn, {
       module: 'FRP',
       entityType: 'frp_requests',
       entityId: frpId,
       action: 'CREATE',
-      description: `Create FRP ${frpNumber}`,
+      description: isAutoApproved
+        ? `Create FRP ${frpNumber} (auto-approved manager)`
+        : `Create FRP ${frpNumber}`,
       actor: user,
       req,
       oldValues: null,
       newValues: {
         id: frpId,
         frp_number: frpNumber,
-        status: 'PENDING',
+        status: finalStatus,
         total_amount: totalAmount,
         total_amount_idr: totalAmountIdr,
+        ...(isAutoApproved
+          ? { approved_by_user_id: user.id, approved_by_name: user.name }
+          : {}),
       },
       metadata: {
         frp_number: frpNumber,
         total_amount: totalAmount,
         total_amount_idr: totalAmountIdr,
+        auto_approved: isAutoApproved,
       },
     });
 
@@ -883,7 +952,7 @@ async function createFrp(body = {}, user = {}, req = null) {
     return {
       id: frpId,
       frp_number: frpNumber,
-      status: 'PENDING',
+      status: finalStatus,
       total_amount: totalAmount,
       total_amount_idr: totalAmountIdr,
     };
@@ -1107,7 +1176,7 @@ async function approveFrp(id, user = {}, body = {}, req = null) {
       throw new Error('Hanya FRP berstatus PENDING yang dapat disetujui.');
     }
 
-    if (isFrpCreator(user, frp)) {
+    if (isFrpCreator(user, frp) && !isManagerSelfApprovalFrp(user, frp)) {
       throw new Error('Anda tidak dapat menyetujui FRP milik Anda sendiri.');
     }
 
