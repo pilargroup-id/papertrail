@@ -1,6 +1,6 @@
 // Jalankan file SQL di database/migrations secara berurutan (berdasarkan nama file).
 // File yang sudah sukses dicatat di tabel schema_migrations dan tidak dijalankan ulang.
-// Dipanggil saat deploy: `npm run migrate` (dari folder backend).
+// Dipanggil otomatis saat server start (src/server.js), atau manual: `npm run migrate` (dari folder backend).
 const fs = require('fs');
 const path = require('path');
 const mysql = require('mysql2/promise');
@@ -8,7 +8,7 @@ const config = require('../src/config');
 
 const MIGRATIONS_DIR = path.resolve(__dirname, '..', 'database', 'migrations');
 
-async function main() {
+async function runMigrations() {
   const conn = await mysql.createConnection({
     host: config.db.host,
     port: config.db.port,
@@ -57,7 +57,11 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(`[migrate] GAGAL: ${error.message}`);
-  process.exit(1);
-});
+module.exports = { runMigrations };
+
+if (require.main === module) {
+  runMigrations().catch((error) => {
+    console.error(`[migrate] GAGAL: ${error.message}`);
+    process.exit(1);
+  });
+}
