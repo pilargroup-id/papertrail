@@ -1460,7 +1460,7 @@ function DialogCreateFrp({
     null
   const budgetPeriodError =
     activePeriodOption && frpPeriod && activePeriodOption.value !== getPeriodKey(frpPeriod)
-      ? `FRP Date masih ${formatPeriod(frpPeriod)}. Ubah ke ${activePeriodOption.label} agar FRP bisa dikirim.`
+      ? `FRP Date masih ${formatPeriod(frpPeriod)}. Ubah FRP Date ke ${activePeriodOption.label} agar FRP bisa dikirim.`
       : ''
 
   const handleSubmit = async (event) => {
@@ -1669,6 +1669,8 @@ function DialogCreateFrp({
             sx: {
               width: { xs: '100%', sm: 640, md: 960, lg: 1180 },
               maxWidth: '100%',
+              // Tanda "*" field mandatory selalu merah.
+              '& .MuiFormLabel-asterisk, & .form-control__required': { color: 'error.main' },
             },
           },
         }}

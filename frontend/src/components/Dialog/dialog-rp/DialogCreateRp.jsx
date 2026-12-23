@@ -22,6 +22,13 @@ import {
   resolveInitialTarget,
 } from '../../../services/budgetTarget.js'
 import {
+  formatPeriod,
+  getBudgetPeriod,
+  getBudgetPeriods,
+  getPeriodFromDate,
+  isBudgetInPeriod,
+} from '../../../services/budgetPeriod.js'
+import {
   FORM_DRAFT_KEYS,
   clearFormDraft,
   loadFormDraft,
@@ -202,6 +209,10 @@ function mapBudgetOptions(budgets) {
     return {
       value: id,
       label: [code, projectName, departmentLabel].filter(Boolean).join(' - '),
+      // Tahun budget (period_year master + tahun adjustment): budget hanya muncul bila
+      // tahunnya sama dengan tahun Tanggal Dibutuhkan RP.
+      period: getBudgetPeriod(budget),
+      periods: getBudgetPeriods(budget),
       meta: {
         budgetAmount,
         budgetRemaining: remaining,
@@ -248,11 +259,20 @@ function createEmptyBudgetState() {
   return { key: '', options: [], error: '' }
 }
 
+// Budget yang tampil hanya yang tahunnya sama dengan tahun Tanggal Dibutuhkan RP.
+function getBudgetOptionsForDate(budgetOptions, dateValue) {
+  const period = getPeriodFromDate(dateValue)
+
+  return budgetOptions.filter((option) => isBudgetInPeriod(option, period))
+}
+
 function keepValidBudgetSelections(values, budgetOptions) {
+  const yearBudgetOptions = getBudgetOptionsForDate(budgetOptions, values.date_required)
+
   return {
     ...values,
     items: values.items.map((item) =>
-      hasOptionValue(budgetOptions, item.budget_id) ? item : { ...item, budget_id: '' },
+      hasOptionValue(yearBudgetOptions, item.budget_id) ? item : { ...item, budget_id: '' },
     ),
   }
 }
@@ -520,10 +540,17 @@ function DialogCreateRp({
       return
     }
 
-    setFormValues((currentValues) => ({
-      ...currentValues,
-      [fieldName]: value,
-    }))
+    if (fieldName === 'date_required') {
+      // Ganti tahun Tanggal Dibutuhkan: budget item di luar tahun baru dikosongkan.
+      setFormValues((currentValues) =>
+        keepValidBudgetSelections({ ...currentValues, date_required: value }, budgetOptions),
+      )
+    } else {
+      setFormValues((currentValues) => ({
+        ...currentValues,
+        [fieldName]: value,
+      }))
+    }
 
     setFieldErrors((currentErrors) =>
       currentErrors[fieldName] ? { ...currentErrors, [fieldName]: '' } : currentErrors,
@@ -834,6 +861,8 @@ function DialogCreateRp({
   const loadedBudgetScopeKey = budgetState.key
   const isBudgetScopeLoaded = loadedBudgetScopeKey === budgetScopeKey
   const budgetOptions = isBudgetScopeLoaded ? budgetState.options : []
+  const rpPeriod = getPeriodFromDate(formValues.date_required)
+  const yearBudgetOptions = getBudgetOptionsForDate(budgetOptions, formValues.date_required)
   const budgetOptionsError = isBudgetScopeLoaded ? budgetState.error : ''
   const isBudgetOptionsLoading = Boolean(budgetScopeKey) && !isBudgetScopeLoaded
 
@@ -919,6 +948,9 @@ function DialogCreateRp({
     normalizedItems.forEach((item, index) => {
       if (!item.budget_id) {
         nextFieldErrors[`items.${index}.budget_id`] = 'Anggaran wajib dipilih.'
+      } else if (!hasOptionValue(yearBudgetOptions, item.budget_id)) {
+        nextFieldErrors[`items.${index}.budget_id`] =
+          `Anggaran tidak tersedia untuk ${formatPeriod(rpPeriod)} (Tanggal Dibutuhkan).`
       }
 
       if (!item.memo) {
@@ -986,7 +1018,9 @@ function DialogCreateRp({
   const isWaitingForTarget = !getFormTargetKey(formValues)
   const budgetNoOptionsText = isWaitingForTarget
     ? 'Pilih "Untuk Divisi" terlebih dahulu untuk memuat anggaran.'
-    : 'Anggaran aktif tidak ditemukan untuk divisi ini.'
+    : rpPeriod
+      ? `Anggaran aktif ${formatPeriod(rpPeriod)} tidak ditemukan untuk divisi ini.`
+      : 'Anggaran aktif tidak ditemukan untuk divisi ini.'
   const totalAmount = formValues.items.reduce((total, item) => {
     const quantity = Number(item.quantity)
     const unitPrice = Number(item.unit_price)
@@ -1005,6 +1039,8 @@ function DialogCreateRp({
             sx: {
               width: { xs: '100%', sm: 640, md: 960, lg: 1180 },
               maxWidth: '100%',
+              // Tanda "*" field mandatory selalu merah.
+              '& .MuiFormLabel-asterisk, & .form-control__required': { color: 'error.main' },
             },
           },
         }}
@@ -1118,7 +1154,7 @@ function DialogCreateRp({
               fieldErrors={fieldErrors}
               isOptionsLoading={isOptionsLoading || isBudgetOptionsLoading}
               isFormDisabled={isFormDisabled}
-              budgetOptions={budgetOptions}
+              budgetOptions={yearBudgetOptions}
               budgetNoOptionsText={budgetNoOptionsText}
               // "Untuk Divisi" (pemilik budget) selalu tampil; default divisi sendiri.
               // Tanpa aturan CROSS_BUDGET field dikunci (disabled) ke divisi auth.

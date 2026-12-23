@@ -296,7 +296,7 @@ function TabsItems({
   // Jika tidak dikirim, field Target Department tidak ditampilkan.
   targetDepartment = null,
   // Opsional: { options, selected, error, onChange }. Menyaring pilihan budget per periode.
-  // Jika tidak dikirim, field Periode disembunyikan dan budget mengikuti bulan FRP Date.
+  // Jika tidak dikirim, field Periode disembunyikan dan budget mengikuti tahun FRP Date.
   budgetPeriod = null,
 }) {
   const [currencyOptions, setCurrencyOptions] = useState(fallbackCurrencyOptions)
@@ -524,7 +524,7 @@ function TabsItems({
                     error={Boolean(budgetPeriod.error)}
                     helperText={
                       budgetPeriod.error ||
-                      'Default bulan FRP Date. Menggantinya akan mengosongkan budget item di luar periode ini.'
+                      'Default tahun FRP Date. Menggantinya akan mengosongkan budget item di luar tahun ini.'
                     }
                   />
                 )}

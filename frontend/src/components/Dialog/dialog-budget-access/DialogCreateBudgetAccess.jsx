@@ -180,7 +180,7 @@ function DialogCreateBudgetAccesRules({
   }
 
   if (!isOpen || typeof document === 'undefined') {
-    return null
+    return nul
   }
 
   const isInitialFormDisabled = isSubmitting || isOptionsLoading

@@ -2,6 +2,7 @@ import Autocomplete from '@mui/material/Autocomplete'
 import Box from '@mui/material/Box'
 import TextField from '@mui/material/TextField'
 
+import DmyDateField from '../../../forms/DmyDateField.jsx'
 import RequesterOrganizationFields from '../../RequesterOrganizationFields.jsx'
 import SectionHeader from '../../dialog-frp/tabs-create-frp/SectionHeader.jsx'
 import {
@@ -256,18 +257,17 @@ function TabsVendorCreate({
           slotProps={{ input: { readOnly: isProcessReadOnly }, htmlInput: { maxLength: 255 } }}
         />
 
-        <TextField
+        <DmyDateField
           fullWidth
           size="small"
           required={!isProcessReadOnly}
           label="Tanggal Dibutuhkan"
-          type="date"
           value={formValues.date_required}
           disabled={isFormDisabled}
           error={Boolean(fieldErrors.date_required)}
           helperText={fieldErrors.date_required}
-          onChange={(event) => updateValue('date_required', event.target.value)}
-          slotProps={{ input: { readOnly: isProcessReadOnly }, inputLabel: { shrink: true } }}
+          onChange={(nextValue) => updateValue('date_required', nextValue)}
+          slotProps={{ input: { readOnly: isProcessReadOnly } }}
         />
       </Box>
 

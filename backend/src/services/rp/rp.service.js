@@ -1,5 +1,6 @@
 const { randomUUID } = require('crypto');
 const TargetBudget = require('../budget/budgetTarget.service');
+const { assertBudgetAvailableInPeriod } = require('../budget/budgetPeriod.service');
 
 const rpModel = require('../../models/rp/rp.model');
 const frpModel = require('../../models/frp/frp.model');
@@ -885,6 +886,10 @@ async function buildRpItems(conn, bodyItems = [], context = {}) {
     } else if (String(budget.company_id) !== String(context.company_id)) {
       throw new Error('Perusahaan pada anggaran RP harus sama dengan perusahaan yang dipilih.');
     }
+    // Tahun Tanggal RP harus sama dengan period_year budget (bulan tidak dicek).
+    if (context.period_date) {
+      await assertBudgetAvailableInPeriod(conn, budget, context.period_date);
+    }
     if (context.target_department_id && context.target_class_department_id) {
       // Strict target scope already checked above.
     } else if (canUseCrossBudget) {
@@ -1543,6 +1548,7 @@ async function createRp(body = {}, user = {}, req = null) {
       for_class_department_id: forDepartmentSnapshot.for_class_department_id,
       destinationBudget: [1, 8].includes(Number(headerSnapshot.department_id)),
       destination_department_id: destinationSnapshot.destination_department_id,
+      period_date: String(body.date_required).trim(),
     });
     const documentNumberDepartment = getDocumentNumberDepartmentFromItems(items);
 
@@ -1715,6 +1721,7 @@ async function updateRp(id, body = {}, user = {}, req = null) {
       for_class_department_id: effectiveForDepartmentSnapshot.for_class_department_id,
       destinationBudget: [1, 8].includes(Number(rp.department_id)),
       destination_department_id: destinationSnapshot.destination_department_id,
+      period_date: String(body.date_required).trim(),
     });
     const newBudgetDepartment = getDocumentNumberDepartmentFromItems(newItems);
 

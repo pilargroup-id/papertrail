@@ -6,6 +6,7 @@ import CircularProgress from '@mui/material/CircularProgress'
 import TextField from '@mui/material/TextField'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 
+import DmyDateField from '../../../forms/DmyDateField.jsx'
 import RpFieldHint from './RpFieldHint.jsx'
 import SectionHeader from './SectionHeader.jsx'
 import { autocompleteSlotProps, autocompleteSlots } from './autocompleteStyles.js'
@@ -303,18 +304,16 @@ function TabsVendor({
         />
 
         <Box sx={{ minWidth: 0 }}>
-          <TextField
+          <DmyDateField
             fullWidth
             size="small"
             required
             label="Payment Date"
-            type="date"
             value={formValues.payment_date}
             disabled={isFormDisabled}
             error={Boolean(fieldErrors.payment_date)}
             helperText={fieldErrors.payment_date}
-            onChange={(event) => updateValue('payment_date', event.target.value)}
-            slotProps={{ inputLabel: { shrink: true } }}
+            onChange={(nextValue) => updateValue('payment_date', nextValue)}
           />
           <RpFieldHint hint={rpHints.payment_date} disabled={isFormDisabled} />
         </Box>

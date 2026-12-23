@@ -20,12 +20,12 @@ function getPeriodFromDate(dateValue) {
   return match ? { period_year: Number(match[1]), period_month: Number(match[2]) } : null;
 }
 
-function isSamePeriod(budgetYear, budgetMonth, period) {
+// Validasi pemakaian budget hanya berdasarkan TAHUN (period_year); bulan tidak membatasi.
+function isSameYear(budgetYear, period) {
   const year = Number(budgetYear) || null;
-  const month = Number(budgetMonth) || null;
 
-  // Bagian periode yang kosong di master budget tidak dibatasi.
-  return (!year || year === period.period_year) && (!month || month === period.period_month);
+  // Tahun yang kosong di master budget tidak dibatasi.
+  return !year || year === period.period_year;
 }
 
 /**
@@ -102,20 +102,19 @@ async function attachAvailablePeriods(budgets = [], connection = db) {
 }
 
 /**
- * Budget boleh dipakai di periode tanggal dokumen bila periode master budget sama,
- * atau budget pernah di-adjust (ditambah/dikurangi) untuk periode tersebut.
- * Mengembalikan { period_year, period_month } yang akan dicatat pada pemakaian budget.
+ * Budget boleh dipakai bila TAHUN tanggal dokumen sama dengan period_year master budget,
+ * atau budget pernah di-adjust (ditambah/dikurangi) di tahun tersebut. Bulan tidak dicek.
+ * Mengembalikan { period_year, period_month } (dari tanggal dokumen) yang akan dicatat
+ * pada pemakaian budget.
  */
 async function assertBudgetAvailableInPeriod(conn, budget, dateValue) {
   const period = getPeriodFromDate(dateValue);
 
   if (!period) {
-    throw new Error('Tanggal FRP tidak valid. Gunakan format YYYY-MM-DD.');
+    throw new Error('Tanggal dokumen tidak valid. Gunakan format YYYY-MM-DD.');
   }
 
-  const hasMasterPeriod = Boolean(Number(budget.period_year) || Number(budget.period_month));
-
-  if (!hasMasterPeriod || isSamePeriod(budget.period_year, budget.period_month, period)) {
+  if (isSameYear(budget.period_year, period)) {
     return period;
   }
 
@@ -126,9 +125,8 @@ async function assertBudgetAvailableInPeriod(conn, budget, dateValue) {
      WHERE l.budget_id = ?
        AND t.transaction_type = 'ADJUSTMENT'
        AND t.period_year = ?
-       AND t.period_month = ?
      LIMIT 1`,
-    [budget.id, period.period_year, period.period_month]
+    [budget.id, period.period_year]
   );
 
   if (rows.length) {
@@ -136,9 +134,8 @@ async function assertBudgetAvailableInPeriod(conn, budget, dateValue) {
   }
 
   throw new Error(
-    `Anggaran ${budget.budget_code} tidak tersedia untuk periode ` +
-    `${formatPeriod(period.period_year, period.period_month)} ` +
-    `(periode budget ${formatPeriod(budget.period_year, budget.period_month)}).`
+    `Anggaran ${budget.budget_code} tidak tersedia untuk tahun ${period.period_year} ` +
+    `(tahun budget ${budget.period_year}).`
   );
 }
 
