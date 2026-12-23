@@ -1,4 +1,5 @@
 const { db } = require('../../config/database.config');
+const { attachAvailablePeriods } = require('../../services/budget/budgetPeriod.service');
 
 function buildListFilters(query = {}) {
   const where = [];
@@ -120,7 +121,8 @@ async function findAll(query = {}) {
   const total = Number(countRows[0]?.total || 0);
 
   return {
-    rows,
+    // available_periods = periode master + periode adjustment; dipakai FRP untuk memilih budget per periode.
+    rows: await attachAvailablePeriods(rows),
     meta: {
       page,
       limit,

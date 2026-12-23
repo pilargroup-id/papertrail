@@ -698,6 +698,9 @@ const api = {
       api.get('/master/budgets/transactions', { ...options, params }),
     budgetTransactions: (id, params, options) =>
       api.get(`/master/budgets/${id}/transactions`, { ...options, params }),
+    // Pemakaian budget oleh FRP/RP per periode (bulan) untuk satu tahun: { period_year }.
+    usagePeriods: (id, params, options) =>
+      api.get(`/master/budgets/${id}/usage-periods`, { ...options, params }),
     // Laporan Excel per periode (bulan). Server mencatat setiap export ke activity log.
     exportPeriod: (params, options) =>
       api.get('/master/budgets/export-period', { ...options, params, responseType: 'blob' }),

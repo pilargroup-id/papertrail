@@ -14,6 +14,7 @@ import api from '../../../services/api.js'
 import {
   formatPeriod,
   getBudgetPeriod,
+  getBudgetPeriods,
   getBudgetPeriodOptions,
   getItemsBudgetPeriodError,
   getPeriodFromDate,
@@ -279,6 +280,8 @@ function mapBudgetOptions(budgets) {
       group: departmentLabel,
       departmentId: departmentId === '' ? '' : String(departmentId),
       period: getBudgetPeriod(budget),
+      // Periode master + periode adjustment: budget muncul di setiap periode ini.
+      periods: getBudgetPeriods(budget),
       meta: {
         budgetAmount,
         budgetRemaining: remaining,

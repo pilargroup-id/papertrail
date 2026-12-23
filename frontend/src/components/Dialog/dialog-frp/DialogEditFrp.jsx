@@ -9,7 +9,7 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 
 import api from '../../../services/api.js'
-import { getBudgetPeriod, getItemsBudgetPeriodError } from '../../../services/budgetPeriod.js'
+import { getBudgetPeriod, getBudgetPeriods, getItemsBudgetPeriodError } from '../../../services/budgetPeriod.js'
 import { loadBudgetRows } from '../../../services/budgetTarget.js'
 import { XClose } from '../../layoute/TemplateIcons.jsx'
 import TabsInformation from './tabs-create-frp/TabsInformation.jsx'
@@ -225,6 +225,8 @@ function mapBudgetOptions(budgets) {
       value: id,
       label: [code, projectName, departmentLabel].filter(Boolean).join(' - '),
       period: getBudgetPeriod(budget),
+      // Periode master + periode adjustment: budget muncul di setiap periode ini.
+      periods: getBudgetPeriods(budget),
       meta: {
         budgetAmount,
         budgetRemaining: remaining,

@@ -104,7 +104,7 @@ function PeriodRecapButton({ budget, onClick }) {
       type="button"
       className="users-table__icon-button frp-icon-button frp-icon-button--with-label"
       disabled={!budget?.id}
-      title={`Lihat rekap adjustment per periode ${budget?.budget_code ?? ''}`.trim()}
+      title={`Lihat rekap budget per periode ${budget?.budget_code ?? ''}`.trim()}
       aria-label={`Rekap periode ${label}`}
       onClick={(event) => {
         event.stopPropagation()

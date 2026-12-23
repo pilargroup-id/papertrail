@@ -11,6 +11,11 @@ function TextField({
   disabled = false,
   leftIcon,
   rightIcon,
+  // Opsional: ikon kiri jadi tombol (mis. membuka kalender). leftIconLabel = aria-label tombol.
+  onLeftIconClick,
+  leftIconLabel,
+  // Opsional: elemen tambahan di dalam shell input (mis. input date tersembunyi).
+  shellChildren,
   type = 'text',
   ...props
 }) {
@@ -49,7 +54,27 @@ function TextField({
       ) : null}
 
       <div className={inputShellClassName}>
-        {LeftIcon ? <LeftIcon className="form-control__icon form-control__icon--left" size={18} /> : null}
+        {LeftIcon && onLeftIconClick ? (
+          <button
+            type="button"
+            className="form-control__icon form-control__icon--left"
+            aria-label={leftIconLabel}
+            disabled={disabled}
+            onClick={onLeftIconClick}
+            style={{
+              pointerEvents: 'auto',
+              display: 'inline-flex',
+              padding: 0,
+              border: 0,
+              background: 'none',
+              cursor: disabled ? 'default' : 'pointer',
+            }}
+          >
+            <LeftIcon size={18} />
+          </button>
+        ) : LeftIcon ? (
+          <LeftIcon className="form-control__icon form-control__icon--left" size={18} />
+        ) : null}
         <input
           id={inputId}
           className={['form-control__input', inputClassName].filter(Boolean).join(' ')}
@@ -63,6 +88,7 @@ function TextField({
         {RightIcon ? (
           <RightIcon className="form-control__icon form-control__icon--right" size={18} />
         ) : null}
+        {shellChildren}
       </div>
 
       {message ? (

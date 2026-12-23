@@ -1,3 +1,4 @@
+import { useDmyDateInput } from '../../../forms/useDmyDateInput.js'
 import TextArea from '../../../forms/TextArea.jsx'
 import TextField from '../../../forms/TextField.jsx'
 import DropdownCheckBox from '../../../forms/dropdown/DropdownCheckBox.jsx'
@@ -48,6 +49,33 @@ function isExistingAttachmentUploaded(attachment) {
   return !uploadStatus || uploadStatus === 'UPLOADED'
 }
 
+/** FRP Date dengan tampilan dd/mm/yyyy; ikon kalender membuka pemilih tanggal. */
+function FrpDateField({ value, disabled, error, onChange }) {
+  const { text, handleTextChange, handleBlur, openPicker, pickerProps } = useDmyDateInput(
+    value,
+    onChange,
+  )
+
+  return (
+    <TextField
+      label="FRP Date"
+      value={text}
+      placeholder="dd/mm/yyyy"
+      inputMode="numeric"
+      maxLength={10}
+      leftIcon={Calendar01}
+      onLeftIconClick={openPicker}
+      leftIconLabel="Pilih tanggal FRP"
+      shellChildren={<input {...pickerProps} disabled={disabled} />}
+      required
+      disabled={disabled}
+      error={error}
+      onChange={handleTextChange}
+      onBlur={handleBlur}
+    />
+  )
+}
+
 function TabsInformation({
   isOptionsLoading,
   isFormDisabled,
@@ -89,15 +117,11 @@ function TabsInformation({
 
         <div className="register-user-popup__grid register-user-popup__grid--frp register-user-popup__grid--frp-information">
           <div className="register-user-popup__field register-user-popup__field--frp-quarter">
-            <TextField
-              label="FRP Date"
-              type="date"
+            <FrpDateField
               value={formValues.frp_date}
-              leftIcon={Calendar01}
-              required
               disabled={isFormDisabled}
               error={fieldErrors.frp_date}
-              onChange={(event) => updateValue('frp_date', event.target.value)}
+              onChange={(nextValue) => updateValue('frp_date', nextValue)}
             />
           </div>
           <div className="register-user-popup__field register-user-popup__field--frp-quarter">

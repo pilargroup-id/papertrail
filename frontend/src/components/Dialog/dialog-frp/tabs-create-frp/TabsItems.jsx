@@ -577,7 +577,11 @@ function TabsItems({
                     isBudgetInPeriod(option, filterPeriod) ||
                     String(option.value) === String(item.budget_id),
                 )
-                const budgetPeriodLabel = formatPeriod(selectedBudgetOption?.period)
+                // Sisa yang tampil adalah sisa total budget; pemakaiannya dicatat di periode terpilih.
+                const budgetPeriodLabel =
+                  filterPeriod && isBudgetInPeriod(selectedBudgetOption, filterPeriod)
+                    ? formatPeriod(filterPeriod)
+                    : formatPeriod(selectedBudgetOption?.period)
                 const hasBudgetGroups = rowBudgetOptions.some((option) => option.group)
                 const budgetAmount = formatRupiah(
                   getBudgetMetaValue(selectedBudgetOption, 'budgetAmount'),
@@ -646,7 +650,7 @@ function TabsItems({
                           Sisa {budgetRemaining || '-'}
                           {budgetPeriodLabel ? (
                             <Box component="span" sx={{ display: 'block' }}>
-                              Periode {budgetPeriodLabel}
+                              Dicatat di periode {budgetPeriodLabel}
                             </Box>
                           ) : null}
                         </Typography>

@@ -64,6 +64,8 @@ async function transfer(req,res,next) {try {return R.created(res,await BudgetMov
 async function adjust(req,res,next) {try {return R.created(res,await BudgetMovement.adjust(req.params.id,req.body,req),'Budget adjusted');}catch(e){next(e);}}
 async function transactions(req,res,next) {try {const {rows,meta}=await BudgetMovement.history(req.query);return R.paginated(res,rows,meta,'Budget transactions retrieved');}catch(e){next(e);}}
 async function budgetTransactions(req,res,next) {try {const {rows,meta}=await BudgetMovement.history({...req.query,budget_id:req.params.id});return R.paginated(res,rows,meta,'Budget transactions retrieved');}catch(e){next(e);}}
+const BudgetPeriod = require('../../services/budget/budgetPeriod.service');
+async function usagePeriods(req,res,next) {try {return R.ok(res,await BudgetPeriod.getBudgetUsageByPeriod(req.params.id,req.query),'Budget usage per period retrieved');}catch(e){next(e);}}
 const BudgetPeriodExport = require('../../services/master/budgetPeriodExport.service');
 async function exportPeriod(req,res,next) {
   try {
@@ -86,7 +88,7 @@ async function eligible(req,res,next) {
 module.exports = {
   targetOptions, eligible,
   exportPeriod,
-  transfer, adjust, transactions, budgetTransactions,
+  transfer, adjust, transactions, budgetTransactions, usagePeriods,
   index,
   show,
   store,

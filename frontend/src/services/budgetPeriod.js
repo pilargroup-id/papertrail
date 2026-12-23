@@ -1,4 +1,5 @@
-// Validasi periode budget FRP: bulan & tahun FRP Date harus sama dengan periode budget item.
+// Validasi periode budget FRP: bulan & tahun FRP Date harus termasuk periode yang tersedia
+// untuk budget item (periode master budget + periode Budget Adjustment budget tersebut).
 // Aturan yang sama ditegakkan backend di services/budget/budgetPeriod.service.js.
 
 const MONTH_NAMES = [
@@ -31,22 +32,42 @@ export function getBudgetPeriod(budget) {
   }
 }
 
+/**
+ * Semua periode tempat budget bisa dipakai: `available_periods` dari API (periode master +
+ * periode adjustment). Fallback ke periode master bila API belum mengirimnya.
+ */
+export function getBudgetPeriods(budget) {
+  const periods = Array.isArray(budget?.available_periods)
+    ? budget.available_periods.map(getBudgetPeriod)
+    : [getBudgetPeriod(budget)]
+
+  return periods.filter((period) => period.year || period.month)
+}
+
 export function formatPeriod(period) {
   return [MONTH_NAMES[Number(period?.month) - 1], period?.year].filter(Boolean).join(' ')
 }
 
 /** Budget tanpa periode tidak terikat bulan/tahun tertentu, jadi selalu dianggap cocok. */
-export function isBudgetInPeriod(option, period) {
-  const budgetPeriod = option?.period
-
-  if (!period || !budgetPeriod) {
-    return true
-  }
-
+function matchesPeriod(budgetPeriod, period) {
   return (
     (!budgetPeriod.year || budgetPeriod.year === period.year) &&
     (!budgetPeriod.month || budgetPeriod.month === period.month)
   )
+}
+
+export function isBudgetInPeriod(option, period) {
+  if (!period || !option) {
+    return true
+  }
+
+  const periods = Array.isArray(option.periods) ? option.periods : [option.period].filter(Boolean)
+
+  if (!periods.length) {
+    return true
+  }
+
+  return periods.some((budgetPeriod) => matchesPeriod(budgetPeriod, period))
 }
 
 /** { year: 2026, month: 12 } -> '2026-12'; kosong jika tahun/bulan tidak lengkap. */
@@ -63,7 +84,12 @@ export function getPeriodKey(period) {
 export function getBudgetPeriodOptions(budgetOptions, frpPeriod) {
   const periodsByKey = new Map()
 
-  ;[frpPeriod, ...budgetOptions.map((option) => option.period)].forEach((period) => {
+  ;[
+    frpPeriod,
+    ...budgetOptions.flatMap((option) =>
+      Array.isArray(option.periods) ? option.periods : [option.period],
+    ),
+  ].forEach((period) => {
     const key = getPeriodKey(period)
 
     if (key && !periodsByKey.has(key)) {
@@ -81,7 +107,7 @@ export function getBudgetPeriodError(option, dateValue) {
     return ''
   }
 
-  return `Periode budget ${formatPeriod(option.period)} tidak sesuai FRP Date (${formatPeriod(period)}).`
+  return `Budget tidak tersedia untuk periode FRP Date (${formatPeriod(period)}).`
 }
 
 /** Pesan ringkas untuk field FRP Date; kosong jika semua budget item sesuai periode. */

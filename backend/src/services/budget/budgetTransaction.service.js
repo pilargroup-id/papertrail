@@ -1,3 +1,5 @@
+const { getPeriodFromDate } = require('./budgetPeriod.service');
+
 async function getBudgetForUpdate(conn, budgetId) {
   const [rows] = await conn.query(
     `
@@ -146,7 +148,32 @@ function assertEnoughBudget(budget, amount) {
   }
 }
 
+/**
+ * Periode pemakaian budget yang dicatat di budget_usage_logs.
+ * - periodDate eksplisit (mis. FRP Date baru saat update FRP), atau
+ * - FRP: bulan & tahun frp_date dari header FRP.
+ * Selain itu NULL (mis. RP yang tidak punya tanggal dokumen).
+ */
+async function resolveUsagePeriod(conn, payload = {}) {
+  if (payload.period_date) {
+    return getPeriodFromDate(payload.period_date);
+  }
+
+  if (payload.source_module === 'FRP' && payload.source_header_id) {
+    const [rows] = await conn.query(
+      'SELECT frp_date FROM frp_requests WHERE id = ? LIMIT 1',
+      [payload.source_header_id]
+    );
+
+    return getPeriodFromDate(rows[0]?.frp_date);
+  }
+
+  return null;
+}
+
 async function writeBudgetUsageLog(conn, payload = {}) {
+  const period = await resolveUsagePeriod(conn, payload);
+
   await conn.query(
     `
       INSERT INTO budget_usage_logs (
@@ -158,12 +185,14 @@ async function writeBudgetUsageLog(conn, payload = {}) {
         amount,
         balance_before,
         balance_after,
+        period_year,
+        period_month,
         notes,
         created_by_user_id,
         created_by_user_name,
         created_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
     `,
     [
       payload.budget_id,
@@ -174,6 +203,8 @@ async function writeBudgetUsageLog(conn, payload = {}) {
       payload.amount,
       payload.balance_before,
       payload.balance_after,
+      period?.period_year ?? null,
+      period?.period_month ?? null,
       payload.notes || null,
       payload.created_by_user_id,
       payload.created_by_user_name,
@@ -191,6 +222,7 @@ async function reserveBudget(conn, payload = {}) {
     header,
     user,
     notes,
+    periodDate,
     userDepartmentContexts = [],
   } = payload;
 
@@ -236,6 +268,7 @@ async function reserveBudget(conn, payload = {}) {
     balance_before: balanceBefore,
     balance_after: balanceAfter,
     notes,
+    period_date: periodDate,
     created_by_user_id: user.id,
     created_by_user_name: user.name,
   });
@@ -252,6 +285,7 @@ async function finalizeBudget(conn, payload = {}) {
     sourceItemId,
     user,
     notes,
+    periodDate,
   } = payload;
 
   const budget = await getBudgetForUpdate(conn, budgetId);
@@ -284,6 +318,7 @@ async function finalizeBudget(conn, payload = {}) {
     balance_before: balanceBefore,
     balance_after: balanceAfter,
     notes,
+    period_date: periodDate,
     created_by_user_id: user.id,
     created_by_user_name: user.name,
   });
@@ -300,6 +335,7 @@ async function releaseBudget(conn, payload = {}) {
     sourceItemId,
     user,
     notes,
+    periodDate,
   } = payload;
 
   const budget = await getBudgetForUpdate(conn, budgetId);
@@ -332,6 +368,7 @@ async function releaseBudget(conn, payload = {}) {
     balance_before: balanceBefore,
     balance_after: balanceAfter,
     notes,
+    period_date: periodDate,
     created_by_user_id: user.id,
     created_by_user_name: user.name,
   });
@@ -348,6 +385,7 @@ async function revertFinalizeBudget(conn, payload = {}) {
     sourceItemId,
     user,
     notes,
+    periodDate,
   } = payload;
 
   const budget = await getBudgetForUpdate(conn, budgetId);
@@ -380,6 +418,7 @@ async function revertFinalizeBudget(conn, payload = {}) {
     balance_before: balanceBefore,
     balance_after: balanceAfter,
     notes,
+    period_date: periodDate,
     created_by_user_id: user.id,
     created_by_user_name: user.name,
   });

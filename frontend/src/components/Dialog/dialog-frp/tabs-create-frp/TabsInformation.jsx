@@ -12,6 +12,7 @@ import CheckBoxIcon from '@mui/icons-material/CheckBox'
 import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank'
 
 import { Eye, FileText01, Trash03, Upload } from '../../../layoute/TemplateIcons.jsx'
+import DmyDateField from '../../../forms/DmyDateField.jsx'
 import RequesterOrganizationFields from '../../RequesterOrganizationFields.jsx'
 import RpFieldHint from './RpFieldHint.jsx'
 import SectionHeader from './SectionHeader.jsx'
@@ -117,18 +118,16 @@ function TabsInformation({
           mb: 2,
         }}
       >
-        <TextField
+        <DmyDateField
           fullWidth
           size="small"
           label="FRP Date"
-          type="date"
           required
           value={formValues.frp_date}
           disabled={isFormDisabled}
           error={Boolean(fieldErrors.frp_date)}
           helperText={fieldErrors.frp_date}
-          onChange={(event) => updateValue('frp_date', event.target.value)}
-          slotProps={{ inputLabel: { shrink: true } }}
+          onChange={(nextValue) => updateValue('frp_date', nextValue)}
         />
 
         <Autocomplete

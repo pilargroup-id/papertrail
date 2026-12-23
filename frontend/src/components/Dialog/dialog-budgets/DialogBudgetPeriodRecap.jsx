@@ -40,6 +40,7 @@ const PAGE_LIMIT = 100
 const MAX_PAGES = 20
 const positiveColor = '#14675e'
 const negativeColor = '#b42318'
+const usageColor = '#b54708'
 
 const dateTimeFormatter = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -84,13 +85,27 @@ function getSignedCents(transaction, budgetId) {
   return line?.movement_type === 'DECREASE' ? -Math.abs(cents) : Math.abs(cents)
 }
 
-function buildRecap(transactions, budgetId) {
+function buildRecap(transactions, usages, budgetId) {
   const months = monthOptions.map((month) => ({
     ...month,
     increaseCents: 0,
     decreaseCents: 0,
+    usageCents: 0,
     transactions: [],
+    usages: [],
   }))
+
+  usages.forEach((usage) => {
+    const month = months[Number(usage.period_month) - 1]
+    const cents = toCents(usage.reserved_amount) ?? 0
+
+    if (!month || !cents) {
+      return
+    }
+
+    month.usageCents += cents
+    month.usages.push({ ...usage, cents })
+  })
 
   transactions.forEach((transaction) => {
     const month = months[Number(transaction.period_month) - 1]
@@ -135,7 +150,19 @@ async function loadYearAdjustments(budgetId, year, signal) {
   return { rows, isTruncated: true }
 }
 
-function SummaryTile({ label, cents, color }) {
+/** Pemakaian budget oleh FRP/RP yang dicatat per periode (bulan FRP Date). */
+async function loadYearUsages(budgetId, year, signal) {
+  const response = await api.budgets.usagePeriods(budgetId, { period_year: year }, { signal })
+  const data = response?.data?.rows ? response.data : (response?.data?.data ?? response?.data ?? {})
+
+  return {
+    usages: getRowsFromResponse(data),
+    openingCents: toCents(data.opening_amount),
+    remainingCents: toCents(data.budget_remaining),
+  }
+}
+
+function SummaryTile({ label, cents, color, unsigned = false }) {
   return (
     <Box sx={{ flex: 1, minWidth: 0, px: 1.5, py: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
       <Typography variant="caption" component="div" color="text.secondary">{label}</Typography>
@@ -143,15 +170,59 @@ function SummaryTile({ label, cents, color }) {
         variant="subtitle2"
         sx={{ fontWeight: 700, color, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}
       >
-        {cents === null ? formatBalance(cents) : formatSigned(cents)}
+        {cents === null || unsigned ? formatBalance(cents) : formatSigned(cents)}
       </Typography>
     </Box>
   )
 }
 
-function MonthTransactions({ transactions }) {
+const usageStatusLabels = {
+  APPROVED: 'Approved',
+  PENDING: 'Pending',
+  REVISION: 'Revisi',
+  DRAFT: 'Draft',
+}
+
+function MonthTransactions({ transactions, usages = [] }) {
   return (
     <Stack spacing={1} sx={{ py: 1 }}>
+      {usages.map((usage) => (
+        <Stack
+          key={`${usage.source_module}-${usage.source_header_id}`}
+          direction="row"
+          spacing={1.5}
+          sx={{ justifyContent: 'space-between', alignItems: 'flex-start', minWidth: 0 }}
+        >
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+              <Box component="span" sx={{ fontWeight: 600 }}>
+                {usage.document_number || usage.source_module}
+              </Box>
+              {usage.document_description ? ` · ${usage.document_description}` : ''}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Pemakaian {usage.source_module}
+              {usage.document_status
+                ? ` · ${usageStatusLabels[usage.document_status] ?? usage.document_status}`
+                : ''}
+              {' · '}
+              {formatDateTime(usage.last_activity_at)}
+            </Typography>
+          </Box>
+          <Typography
+            variant="body2"
+            sx={{
+              flexShrink: 0,
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+              fontVariantNumeric: 'tabular-nums',
+              color: usageColor,
+            }}
+          >
+            {formatSigned(-usage.cents)}
+          </Typography>
+        </Stack>
+      ))}
       {transactions.map((transaction) => (
         <Stack
           key={transaction.id}
@@ -191,32 +262,52 @@ function DialogBudgetPeriodRecap({ budget, onClose }) {
   const masterYear = Number(budget?.period_year)
   const masterMonth = Number(budget?.period_month)
   const [year, setYear] = useState(Number.isInteger(masterYear) && masterYear > 0 ? masterYear : currentYear)
-  const [result, setResult] = useState({ year: null, rows: [], isTruncated: false, error: '' })
+  const [result, setResult] = useState({ year: null, rows: [], usages: [], isTruncated: false, error: '' })
   const [expandedMonth, setExpandedMonth] = useState(null)
   const isLoading = result.year !== year
 
   useEffect(() => {
     const controller = new AbortController()
 
-    loadYearAdjustments(budgetId, year, controller.signal)
-      .then(({ rows, isTruncated }) => {
+    Promise.all([
+      loadYearAdjustments(budgetId, year, controller.signal),
+      loadYearUsages(budgetId, year, controller.signal),
+    ])
+      .then(([{ rows, isTruncated }, { usages, openingCents, remainingCents }]) => {
         if (!controller.signal.aborted) {
-          setResult({ year, rows, isTruncated, error: '' })
+          setResult({ year, rows, usages, openingCents, remainingCents, isTruncated, error: '' })
         }
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
-          setResult({ year, rows: [], isTruncated: false, error: error.message || 'Gagal memuat rekap periode.' })
+          setResult({
+            year,
+            rows: [],
+            usages: [],
+            isTruncated: false,
+            error: error.message || 'Gagal memuat rekap periode.',
+          })
         }
       })
 
     return () => controller.abort()
   }, [budgetId, year])
 
-  const months = buildRecap(isLoading ? [] : result.rows, budgetId)
+  const months = buildRecap(isLoading ? [] : result.rows, isLoading ? [] : result.usages ?? [], budgetId)
   const totalIncrease = months.reduce((sum, month) => sum + month.increaseCents, 0)
   const totalDecrease = months.reduce((sum, month) => sum + month.decreaseCents, 0)
-  const totalCount = months.reduce((sum, month) => sum + month.transactions.length, 0)
+  const totalUsage = months.reduce((sum, month) => sum + month.usageCents, 0)
+  const totalNet = totalIncrease - totalDecrease - totalUsage
+  // Nilai awal budget (sebelum adjustment pertama) masuk di bulan periode master budget.
+  const isMasterYear = year === masterYear
+  const openingCents = !isLoading && isMasterYear ? (result.openingCents ?? 0) : 0
+  const recapBalance = openingCents + totalNet
+  const remainingCents = isLoading ? null : (result.remainingCents ?? null)
+  const isBalanced = remainingCents !== null && remainingCents === recapBalance
+  const totalCount = months.reduce(
+    (sum, month) => sum + month.transactions.length + month.usages.length,
+    0,
+  )
   const masterMonthLabel = findOption(monthOptions, masterMonth)?.label
   const showTotals = !isLoading && !result.error
 
@@ -224,7 +315,7 @@ function DialogBudgetPeriodRecap({ budget, onClose }) {
     <Dialog
       open
       fullWidth
-      maxWidth="md"
+      maxWidth="lg"
       aria-labelledby={titleId}
       onClose={onClose}
       slotProps={{
@@ -238,7 +329,7 @@ function DialogBudgetPeriodRecap({ budget, onClose }) {
         },
       }}
     >
-      <BudgetDialogHeader titleId={titleId} title="Rekap Adjustment per Periode" onClose={onClose} />
+      <BudgetDialogHeader titleId={titleId} title="Rekap Budget per Periode" onClose={onClose} />
       <DialogContent sx={{ px: { xs: 2, sm: 2.5 }, py: { xs: 1.5, sm: 2 } }}>
         <Stack spacing={{ xs: 1.5, sm: 2 }}>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'flex-start' } }}>
@@ -266,14 +357,28 @@ function DialogBudgetPeriodRecap({ budget, onClose }) {
           </Stack>
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+            <SummaryTile
+              label={isMasterYear ? 'Saldo Awal' : 'Saldo Awal (tahun master)'}
+              cents={showTotals ? openingCents : null}
+              color="text.primary"
+              unsigned
+            />
             <SummaryTile label="Total Penambahan" cents={showTotals ? totalIncrease : null} color={positiveColor} />
             <SummaryTile label="Total Pengurangan" cents={showTotals ? -totalDecrease : null} color={negativeColor} />
-            <SummaryTile
-              label="Net Adjustment"
-              cents={showTotals ? totalIncrease - totalDecrease : null}
-              color={signedColor(totalIncrease - totalDecrease)}
-            />
+            <SummaryTile label="Total Pemakaian" cents={showTotals ? -totalUsage : null} color={usageColor} />
+            <SummaryTile label="Sisa (Rekap)" cents={showTotals ? recapBalance : null} color="text.primary" unsigned />
           </Stack>
+
+          {showTotals && remainingCents !== null ? (
+            <Alert severity={isBalanced ? 'success' : 'info'} sx={{ py: 0.25 }}>
+              Saldo awal {formatBalance(openingCents)} + net {formatSigned(totalNet)} ={' '}
+              <strong>{formatBalance(recapBalance)}</strong>. Budget remaining saat ini{' '}
+              <strong>{formatBalance(remainingCents)}</strong>
+              {isBalanced
+                ? ' — sesuai.'
+                : `. Selisih ${formatSigned(remainingCents - recapBalance)} berasal dari transaksi di luar tahun ${year}, transfer budget, atau pemakaian tanpa periode (RP).`}
+            </Alert>
+          ) : null}
 
           {result.error && !isLoading ? <Alert severity="error">{result.error}</Alert> : null}
           {result.isTruncated && !isLoading ? (
@@ -285,14 +390,14 @@ function DialogBudgetPeriodRecap({ budget, onClose }) {
           <TableContainer
             tabIndex={0}
             role="region"
-            aria-label={`Rekap adjustment tahun ${year}`}
+            aria-label={`Rekap budget tahun ${year}`}
             aria-busy={isLoading}
             sx={{ position: 'relative', border: '1px solid', borderColor: 'divider', borderRadius: '8px' }}
           >
             <Table
               size="small"
               sx={{
-                minWidth: 560,
+                minWidth: 800,
                 '& .MuiTableCell-root': { px: 1.5, py: 1, borderColor: 'divider', fontSize: '0.8125rem' },
                 '& .MuiTableHead-root .MuiTableCell-root': {
                   bgcolor: 'rgba(52, 73, 104, 0.04)',
@@ -314,17 +419,21 @@ function DialogBudgetPeriodRecap({ budget, onClose }) {
                   <TableCell sx={{ width: 44 }} />
                   <TableCell>Bulan</TableCell>
                   <TableCell align="right">Transaksi</TableCell>
+                  <TableCell align="right">Saldo Awal</TableCell>
                   <TableCell align="right">Penambahan</TableCell>
                   <TableCell align="right">Pengurangan</TableCell>
+                  <TableCell align="right">Pemakaian</TableCell>
                   <TableCell align="right">Net</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {months.map((month) => {
-                  const hasTransactions = month.transactions.length > 0
+                  const hasTransactions = month.transactions.length + month.usages.length > 0
                   const isExpanded = expandedMonth === month.value && hasTransactions
                   const isMasterPeriod = year === masterYear && month.value === masterMonth
-                  const netCents = month.increaseCents - month.decreaseCents
+                  const monthOpeningCents = isMasterPeriod ? openingCents : 0
+                  const hasValues = hasTransactions || Boolean(monthOpeningCents)
+                  const netCents = month.increaseCents - month.decreaseCents - month.usageCents
                   const detailId = `${titleId}-month-${month.value}`
 
                   return (
@@ -370,7 +479,10 @@ function DialogBudgetPeriodRecap({ budget, onClose }) {
                           ) : null}
                         </TableCell>
                         <TableCell align="right" data-numeric sx={{ color: hasTransactions ? 'text.primary' : 'text.disabled' }}>
-                          {month.transactions.length}
+                          {month.transactions.length + month.usages.length}
+                        </TableCell>
+                        <TableCell align="right" data-numeric sx={{ color: monthOpeningCents ? 'text.primary' : 'text.disabled' }}>
+                          {monthOpeningCents ? formatBalance(monthOpeningCents) : '—'}
                         </TableCell>
                         <TableCell align="right" data-numeric sx={{ color: month.increaseCents ? positiveColor : 'text.disabled' }}>
                           {month.increaseCents ? formatSigned(month.increaseCents) : '—'}
@@ -378,20 +490,23 @@ function DialogBudgetPeriodRecap({ budget, onClose }) {
                         <TableCell align="right" data-numeric sx={{ color: month.decreaseCents ? negativeColor : 'text.disabled' }}>
                           {month.decreaseCents ? formatSigned(-month.decreaseCents) : '—'}
                         </TableCell>
+                        <TableCell align="right" data-numeric sx={{ color: month.usageCents ? usageColor : 'text.disabled' }}>
+                          {month.usageCents ? formatSigned(-month.usageCents) : '—'}
+                        </TableCell>
                         <TableCell
                           align="right"
                           data-numeric
-                          sx={{ fontWeight: 700, color: hasTransactions ? signedColor(netCents) : 'text.disabled' }}
+                          sx={{ fontWeight: 700, color: hasValues ? signedColor(netCents) : 'text.disabled' }}
                         >
-                          {hasTransactions ? formatSigned(netCents) : '—'}
+                          {hasValues ? formatSigned(netCents) : '—'}
                         </TableCell>
                       </TableRow>
                       {hasTransactions ? (
                         <TableRow>
-                          <TableCell colSpan={6} sx={{ py: '0 !important', borderBottom: isExpanded ? undefined : 0 }}>
+                          <TableCell colSpan={8} sx={{ py: '0 !important', borderBottom: isExpanded ? undefined : 0 }}>
                             <Collapse in={isExpanded} timeout="auto" unmountOnExit>
                               <Box id={detailId} sx={{ pl: { sm: 5 } }}>
-                                <MonthTransactions transactions={month.transactions} />
+                                <MonthTransactions transactions={month.transactions} usages={month.usages} />
                               </Box>
                             </Collapse>
                           </TableCell>
@@ -407,14 +522,20 @@ function DialogBudgetPeriodRecap({ budget, onClose }) {
                     <TableCell />
                     <TableCell component="th" scope="row" sx={{ color: 'text.primary' }}>Total {year}</TableCell>
                     <TableCell align="right" data-numeric sx={{ color: 'text.primary' }}>{totalCount}</TableCell>
+                    <TableCell align="right" data-numeric sx={{ color: 'text.primary' }}>
+                      {formatBalance(openingCents)}
+                    </TableCell>
                     <TableCell align="right" data-numeric sx={{ color: positiveColor }}>
                       {formatSigned(totalIncrease)}
                     </TableCell>
                     <TableCell align="right" data-numeric sx={{ color: negativeColor }}>
                       {formatSigned(-totalDecrease)}
                     </TableCell>
-                    <TableCell align="right" data-numeric sx={{ color: signedColor(totalIncrease - totalDecrease) }}>
-                      {formatSigned(totalIncrease - totalDecrease)}
+                    <TableCell align="right" data-numeric sx={{ color: usageColor }}>
+                      {formatSigned(-totalUsage)}
+                    </TableCell>
+                    <TableCell align="right" data-numeric sx={{ color: signedColor(totalNet) }}>
+                      {formatSigned(totalNet)}
                     </TableCell>
                   </TableRow>
                 </TableFooter>
@@ -438,8 +559,9 @@ function DialogBudgetPeriodRecap({ budget, onClose }) {
           </TableContainer>
 
           <Typography variant="caption" component="p" color="text.secondary">
-            Rekap dihitung dari periode yang dipilih saat adjustment (bukan tanggal input). Adjustment lama tanpa
-            periode dan transaksi transfer tidak termasuk.
+            Saldo awal = nilai budget sebelum adjustment pertama, dicatat di bulan periode master budget.
+            Adjustment dihitung dari periode yang dipilih saat adjustment; pemakaian dari bulan FRP Date
+            (reserve dikurangi release, termasuk FRP yang masih pending). Transfer budget tidak termasuk.
           </Typography>
         </Stack>
       </DialogContent>

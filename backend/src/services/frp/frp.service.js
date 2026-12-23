@@ -1,6 +1,6 @@
 const { randomUUID } = require('crypto');
 const TargetBudget = require('../budget/budgetTarget.service');
-const { assertBudgetMatchesPeriod } = require('../budget/budgetPeriod.service');
+const { assertBudgetAvailableInPeriod } = require('../budget/budgetPeriod.service');
 
 const frpModel = require('../../models/frp/frp.model');
 const rpModel = require('../../models/rp/rp.model');
@@ -559,7 +559,8 @@ async function buildFrpItems(conn, bodyItems = [], currencySnapshot = {}, header
       department_id: headerSnapshot.target_department_id || headerSnapshot.department_id,
       class_department_id: headerSnapshot.target_class_department_id || headerSnapshot.class_department_id,
     });
-    assertBudgetMatchesPeriod(budget, frpDate);
+    // Budget boleh dipakai bila periode master-nya = periode FRP, atau pernah di-adjust untuk periode itu.
+    await assertBudgetAvailableInPeriod(conn, budget, frpDate);
 
     const remainingBefore = Number(budget.budget_remaining || 0);
     const remainingAfter = remainingBefore - amountIdr;
@@ -1077,6 +1078,8 @@ async function updateFrp(id, body = {}, user = {}, req = null) {
         header: headerSnapshot,
         user,
         userDepartmentContexts,
+        // Header FRP belum diperbarui di titik ini, jadi periode diambil dari FRP Date baru.
+        periodDate: body.frp_date || frp.frp_date,
         notes: `Reserve updated budget for ${frp.frp_number}`,
       });
     }
