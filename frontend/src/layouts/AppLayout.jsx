@@ -104,7 +104,8 @@ function AppLayout({
   const isMyTicketsPage = resolvedActivePath === '/MyTickets'
   const normalizedActivePath = resolvedActivePath.toLowerCase()
   const isFrpPage = normalizedActivePath === '/frp'
-  const isRpPage = normalizedActivePath === '/rp'
+  const isRpHistoryPage = normalizedActivePath === '/history/rp'
+  const isRpPage = normalizedActivePath === '/rp' || isRpHistoryPage
   const isFrpTableCardPage = isFrpPage || isRpPage || normalizedActivePath === '/rp-to-frp'
   const mobileHeaderTabs = isFrpPage
     ? createMobileFrpHeaderTabs({
@@ -116,6 +117,7 @@ function AppLayout({
           activeStatus: mobileRpStatusFilter,
           currentUser,
           onStatusChange: setMobileRpStatusFilter,
+          view: isRpHistoryPage ? 'history' : 'active',
         })
     : undefined
   const searchProps = {

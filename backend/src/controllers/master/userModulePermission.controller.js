@@ -1,5 +1,16 @@
 const R = require('../../utils/response.util');
 const UserModulePermissionService = require('../../services/master/userModulePermission.service');
+const ModulePermissionService = require('../../services/permission/modulePermission.service');
+
+async function me(req, res, next) {
+  try {
+    const result = await ModulePermissionService.getOwnModulePermission(req.user, req.query.module_code);
+
+    return R.ok(res, result, 'Own module permission retrieved');
+  } catch (err) {
+    return next(err);
+  }
+}
 
 async function index(req, res, next) {
   try {
@@ -80,6 +91,7 @@ async function updateStatus(req, res, next) {
 }
 
 module.exports = {
+  me,
   index,
   groupedByUser,
   groupedByModule,

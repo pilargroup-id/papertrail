@@ -77,6 +77,43 @@ async function checkUserModulePermission(user, moduleCode, action) {
   return permission;
 }
 
+// Izin modul milik user yang login (untuk menampilkan/menyembunyikan tombol di frontend).
+// Tidak melempar 403: user tanpa izin mendapat semua flag 0.
+async function getOwnModulePermission(user, moduleCode) {
+  const normalizedModuleCode = String(moduleCode || '').trim().toUpperCase();
+
+  if (!normalizedModuleCode) {
+    throw createHttpError('module_code wajib diisi.', 400, 'MODULE_CODE_REQUIRED');
+  }
+
+  if (!user?.id) {
+    throw createHttpError('Pengguna yang login tidak ditemukan.', 401, 'AUTH_USER_NOT_FOUND');
+  }
+
+  if (isItDepartmentUser(user)) {
+    return {
+      module_code: normalizedModuleCode,
+      can_view: 1,
+      can_create: 1,
+      can_update: 1,
+      can_deactivate: 1,
+      is_it_bypass: true,
+    };
+  }
+
+  const permission = await ModulePermissionModel.findUserModulePermission(user.id, normalizedModuleCode);
+
+  return {
+    module_code: normalizedModuleCode,
+    can_view: Number(permission?.can_view) === 1 ? 1 : 0,
+    can_create: Number(permission?.can_create) === 1 ? 1 : 0,
+    can_update: Number(permission?.can_update) === 1 ? 1 : 0,
+    can_deactivate: Number(permission?.can_deactivate) === 1 ? 1 : 0,
+    is_it_bypass: false,
+  };
+}
+
 module.exports = {
   checkUserModulePermission,
+  getOwnModulePermission,
 };

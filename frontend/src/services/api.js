@@ -772,7 +772,12 @@ const api = {
       api.get(`/master/permission-modules/grouped-by-user/${id}`, { ...options, params }),  
   },
 
-  userModulePermissions: createResource('/master/user-module-permissions'),
+  userModulePermissions: {
+    ...createResource('/master/user-module-permissions'),
+    // Izin modul milik user yang login: { can_view, can_create, can_update, can_deactivate }.
+    me: (moduleCode, options) =>
+      api.get('/master/user-module-permissions/me', { ...options, params: { module_code: moduleCode } }),
+  },
   userModulePermissionsGroupByUser: createResource('/master/user-module-permissions/grouped-by-user'),
 
   // =====================

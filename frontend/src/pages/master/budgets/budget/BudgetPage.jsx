@@ -46,6 +46,7 @@ function getRowsFromResponse(response) {
 }
 
 const CROSS_BUDGET_ACCESS_TYPE = 'CROSS_BUDGET'
+const BUDGET_MODULE_CODE = 'MASTER_BUDGET'
 
 function getAuthUser(response) {
   return response?.data?.data ?? response?.data ?? response ?? {}
@@ -238,6 +239,8 @@ function BudgetsPage(props) {
   // null = masih memuat; { all: true } = cross budget; { departmentId } = hanya divisi sendiri.
   const [budgetScope, setBudgetScope] = useState(null)
   const [canManageBudget, setCanManageBudget] = useState(false)
+  // Tombol Create & Import hanya untuk user dengan izin create pada modul MASTER_BUDGET (IT otomatis).
+  const [canCreateBudget, setCanCreateBudget] = useState(false)
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [budgetFilters, setBudgetFilters] = useState(initialBudgetFilters)
   const scopeErrorMessage = !budgetScope
@@ -287,7 +290,23 @@ function BudgetsPage(props) {
       }
     }
 
+    async function loadBudgetCreatePermission() {
+      try {
+        const response = await api.userModulePermissions.me(BUDGET_MODULE_CODE, { signal: controller.signal })
+        const permission = response?.data?.data ?? response?.data ?? response ?? {}
+
+        if (!controller.signal.aborted) {
+          setCanCreateBudget(Number(permission?.can_create) === 1)
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setCanCreateBudget(false)
+        }
+      }
+    }
+
     loadBudgetScope()
+    loadBudgetCreatePermission()
 
     return () => controller.abort()
   }, [])
@@ -529,10 +548,12 @@ function BudgetsPage(props) {
               onReset={() => setBudgetFilters(initialBudgetFilters)}
             />
           </ButtonFilterFrp>
-          <ButtonImportBudgets
-            onClick={() => setSuccessMessage('')}
-            onImported={handleImportCompleted}
-          />
+          {canCreateBudget && (
+            <ButtonImportBudgets
+              onClick={() => setSuccessMessage('')}
+              onImported={handleImportCompleted}
+            />
+          )}
           <ButtonExportBudgets
             onClick={() => {
               setSuccessMessage('')
@@ -543,14 +564,16 @@ function BudgetsPage(props) {
             onPeriodExported={() => setSuccessMessage('Laporan budget semua periode berhasil diunduh.')}
             onError={(error) => setExportError(error.message || 'Gagal mengunduh data budget.')}
           />
-          <ButtonCreateBudgets
-            onClick={() => setSuccessMessage('')}
-            dialogProps={{
-              onCreated: handleVendorCreated,
-            }}
-          >
-            Create
-          </ButtonCreateBudgets>
+          {canCreateBudget && (
+            <ButtonCreateBudgets
+              onClick={() => setSuccessMessage('')}
+              dialogProps={{
+                onCreated: handleVendorCreated,
+              }}
+            >
+              Create
+            </ButtonCreateBudgets>
+          )}
         </div>
       </div>
 

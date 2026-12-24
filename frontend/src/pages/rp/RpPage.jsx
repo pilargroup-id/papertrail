@@ -6,6 +6,7 @@ import {
   canCurrentUserDestinationCheckRp,
   canCurrentUserRejectRp,
   isManagerUser,
+  isRpAwaitingCurrentUser,
 } from '../../components/table/rp/rp-button-access.js';
 
 // DataTable
@@ -37,6 +38,9 @@ import { printRpDocument, showPrintError, showPrintLoading } from './print-rp.js
 // Mobile Ui
 import {
   RP_MOBILE_DEFAULT_STATUS,
+  RP_VIEW_ACTIVE,
+  RP_VIEW_HISTORY,
+  getRpStatusTabsForView,
   rpMobileStatusTabs,
 } from '../../mobile/mobile-button/rp/mobileTabsRpConfig.js'
 import MobileScreenDetailRp from '../../mobile/screen/screen-rp/MobileScreenDetailRp.jsx'
@@ -239,6 +243,8 @@ function RpPage(props) {
   const authDepartmentId = getAuthDepartmentId(currentUser)
   const shouldLoadFrp = !isAuthLoading && Boolean(currentUser) && authDepartmentId !== ''
   const isManager = isManagerUser(currentUser)
+  const view = props.view === RP_VIEW_HISTORY ? RP_VIEW_HISTORY : RP_VIEW_ACTIVE
+  const isHistoryView = view === RP_VIEW_HISTORY
   const activePageTitle = activePage?.title
   const pageTitle = activePageTitle && !['Page1', 'Page 1'].includes(activePageTitle) ? activePageTitle : 'RP'
   const pageEyebrow = activePage?.eyebrow ?? 'Master Data'
@@ -707,12 +713,15 @@ function RpPage(props) {
     [rp],
   )
   const hasActiveRpFilter = Boolean(
-    rpFilters.requestBy || rpFilters.vendor || rpFilters.status !== RP_STATUS_ALL,
+    rpFilters.requestBy ||
+      rpFilters.vendor ||
+      (rpFilters.status !== RP_STATUS_ALL &&
+        getRpStatusTabsForView(view).some((tab) => tab.id === rpFilters.status)),
   )
   const canUseDestinationChecker = Boolean(currentUser)
-  const availableRpProcessStatusTabs = rpProcessStatusTabs.filter(
+  const availableRpProcessStatusTabs = getRpStatusTabsForView(view).filter(
     (tab) =>
-      tab.id !== 'VOIDED' &&
+      (isHistoryView || tab.id !== 'VOIDED') &&
       (tab.id !== 'PENDING_DESTINATION_CHECKER' || canUseDestinationChecker),
   )
 
@@ -730,15 +739,27 @@ function RpPage(props) {
     }
   }
 
+  // Filter status bisa tersisa dari halaman lain (RP <-> History RP); abaikan bila tidak tersedia di view ini.
+  const isStatusAvailable = (status) =>
+    availableRpProcessStatusTabs.some((tab) => tab.id === status)
+  const effectiveDesktopStatus = isStatusAvailable(rpFilters.status) ? rpFilters.status : RP_STATUS_ALL
+  const effectiveMobileStatus = isStatusAvailable(mobileRpStatusFilter)
+    ? mobileRpStatusFilter
+    : RP_STATUS_ALL
   const isDestinationCheckerTab =
-    rpFilters.status === 'PENDING_DESTINATION_CHECKER' ||
-    mobileRpStatusFilter === 'PENDING_DESTINATION_CHECKER'
+    !isHistoryView &&
+    (effectiveDesktopStatus === 'PENDING_DESTINATION_CHECKER' ||
+      effectiveMobileStatus === 'PENDING_DESTINATION_CHECKER')
   const visibleFrp = rp.filter((rpItem) => {
     const status = getFrpStatusValue(rpItem)
-    const matchesMobileStatus = matchesStatusFilter(status, mobileRpStatusFilter)
-    const matchesDesktopStatus = matchesStatusFilter(status, rpFilters.status)
+    const matchesMobileStatus = matchesStatusFilter(status, effectiveMobileStatus)
+    const matchesDesktopStatus = matchesStatusFilter(status, effectiveDesktopStatus)
+    // Halaman RP: hanya yang perlu di-approve/di-check user (atau RP milik sendiri yang masih
+    // berjalan). Sisanya tampil di History RP.
+    const matchesView = isRpAwaitingCurrentUser(rpItem, currentUser) !== isHistoryView
 
     return (
+      matchesView &&
       matchesMobileStatus &&
       matchesDesktopStatus &&
       (!isDestinationCheckerTab ||
@@ -747,8 +768,8 @@ function RpPage(props) {
       matchesRpFilters(rpItem, rpFilters)
     )
   })
-  const filteredStatusLabel = getRpStatusFilterLabel(rpFilters.status)
-  const filteredMobileStatusLabel = getRpStatusFilterLabel(mobileRpStatusFilter)
+  const filteredStatusLabel = getRpStatusFilterLabel(effectiveDesktopStatus)
+  const filteredMobileStatusLabel = getRpStatusFilterLabel(effectiveMobileStatus)
   const filteredEmptyMessage =
     !authGateMessage &&
     !isLoading &&
@@ -758,14 +779,18 @@ function RpPage(props) {
       : !authGateMessage &&
     !isLoading &&
     !errorMessage &&
-    rpFilters.status !== RP_STATUS_ALL
+    effectiveDesktopStatus !== RP_STATUS_ALL
       ? `Belum ada RP pada status ${filteredStatusLabel}.`
       : !authGateMessage &&
     !isLoading &&
     !errorMessage &&
-    mobileRpStatusFilter !== RP_STATUS_ALL
+    effectiveMobileStatus !== RP_STATUS_ALL
       ? `Belum ada RP pada status ${filteredMobileStatusLabel}.`
-      : emptyMessage
+      : !authGateMessage && !isLoading && !errorMessage && !searchQuery
+        ? isHistoryView
+          ? 'Belum ada riwayat RP.'
+          : 'Tidak ada RP yang perlu diproses.'
+        : emptyMessage
 
   return (
     <section
@@ -790,7 +815,7 @@ function RpPage(props) {
             onClick={() => setIsDesktopFilterOpen((isOpen) => !isOpen)}
           >
             <RpFilter
-              filters={rpFilters}
+              filters={{ ...rpFilters, status: effectiveDesktopStatus }}
               statusOptions={availableRpProcessStatusTabs}
               requestByOptions={requestByFilterOptions}
               vendorOptions={vendorFilterOptions}
@@ -801,9 +826,9 @@ function RpPage(props) {
             rows={shouldLoadFrp ? visibleFrp : []}
             columns={rpExportColumns}
             sheetName="RP"
-            fileName="rp-export"
+            fileName={isHistoryView ? 'rp-history-export' : 'rp-export'}
           />
-          {!isManager ? (
+          {!isManager && !isHistoryView ? (
             <ButtonCreateRp
               dialogProps={{
                 onCreated: handleFrpCreated,
@@ -818,7 +843,7 @@ function RpPage(props) {
 
       {!selectedMobileDetailsFrp && !selectedMobileEditFrp && !isMobileCreateScreenOpen ? (
         <SearchFrp searchProps={searchProps}>
-          {!isManager ? (
+          {!isManager && !isHistoryView ? (
             <MobileButtonCreate
               label="Create"
               onClick={openMobileCreatePage}

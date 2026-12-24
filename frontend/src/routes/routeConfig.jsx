@@ -53,6 +53,7 @@ export default function RouteConfig() {
         <Route path="Rp" element={<RpPage />} />
         <Route path="Create" element={<RpPage />} />
         <Route path="rp-to-frp" element={<ConvertFrpFromRp />} />
+        <Route path="History/Rp" element={<RpPage view="history" />} />
 
         {/* master pages */}
 

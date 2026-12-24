@@ -65,6 +65,12 @@ export const pageDetails = {
     value: '0',
     detail: 'Daftar transaksi RP.',
   },
+  '/History/Rp': {
+    title: 'History RP',
+    eyebrow: 'Document Transaction',
+    value: '0',
+    detail: 'Riwayat RP yang sudah diproses.',
+  },
   '/rp-to-frp': {
     title: 'Convert FRP from RP',
     eyebrow: 'Document Transaction',

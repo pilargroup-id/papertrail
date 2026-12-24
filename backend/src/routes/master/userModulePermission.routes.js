@@ -22,6 +22,9 @@ router.get(
   UserModulePermissionController.groupedByModule
 );
 
+// Izin modul milik user yang login sendiri; tidak butuh MASTER_PERMISSION.
+router.get('/me', UserModulePermissionController.me);
+
 router.get(
   '/:id',
   requireModulePermission('MASTER_PERMISSION', 'view'),

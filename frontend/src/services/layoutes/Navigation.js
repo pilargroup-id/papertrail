@@ -35,6 +35,11 @@ export function isNavigationItemVisible(item, userRole = '', currentUser = null)
     return true
   }
 
+  // Menu khusus IT: disembunyikan untuk user biasa.
+  if (item.itOnly) {
+    return false
+  }
+
   const hasRoleRule = Boolean(item.allowedRoles?.length)
   const hasCustomRule = typeof item.allowWhen === 'function'
 
@@ -49,6 +54,17 @@ export function isNavigationItemVisible(item, userRole = '', currentUser = null)
   return hasCustomRule && Boolean(currentUser) && item.allowWhen(currentUser)
 }
 
+// Filter menu secara rekursif; grup yang seluruh child-nya tersembunyi ikut dihilangkan.
+export function filterVisibleNavigationItems(items = [], userRole = '', currentUser = null) {
+  return items.flatMap((item) => {
+    if (!isNavigationItemVisible(item, userRole, currentUser)) return []
+    if (!item.children?.length) return [item]
+
+    const children = filterVisibleNavigationItems(item.children, userRole, currentUser)
+    return children.length ? [{ ...item, children }] : []
+  })
+}
+
 export const implementedNavigationPaths = [
   // '/forms',
   '/Master',
@@ -56,6 +72,7 @@ export const implementedNavigationPaths = [
   '/rp',
   '/Rp',
   '/rp-to-frp',
+  '/History/Rp',
 
   // VENDOR MANAGEMENT
   '/Master/Vendor',
@@ -117,6 +134,26 @@ export const primaryNavigationItems = [
     allowWhen: isProductAssistantManagerUser,
   },
   {
+    id: 'history',
+    label: 'History',
+    href: '/History',
+    icon: FileText01,
+    children: [
+      {
+        id: 'history-frp',
+        label: 'FRP',
+        href: '/History/Frp',
+        icon: FileText01,
+      },
+      {
+        id: 'history-rp',
+        label: 'RP',
+        href: '/History/Rp',
+        icon: CreditCard,
+      },
+    ],
+  },
+  {
     id: 'master',
     label: 'Master',
     href: '/Master',
@@ -160,12 +197,14 @@ export const primaryNavigationItems = [
           },
           {
             id: 'budget-type',
+            itOnly: true,
             label: 'Budget Type',
             href: '/Master/Budget-type',
             // icon: BudgetType,
           },
           {
             id: 'budget-access',
+            itOnly: true,
             label: 'Budget Access',
             href: '/Master/Budget-access',
             // icon: BudgetAccess,
@@ -174,6 +213,7 @@ export const primaryNavigationItems = [
       },
       {
         id: 'currency-management',
+        itOnly: true,
         label: 'Currencies',
         children: [
           {
@@ -187,6 +227,7 @@ export const primaryNavigationItems = [
   },
     {
     id: 'config-frp',
+    itOnly: true,
     label: 'Config',
     href: '/Master',
     icon: Tool,
@@ -225,6 +266,7 @@ export const primaryNavigationItems = [
   },
   {
     id: 'permission',
+    itOnly: true,
     label: 'Permission',
     href: '/Master',
     icon: Permission,

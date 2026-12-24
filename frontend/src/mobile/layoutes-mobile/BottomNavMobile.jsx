@@ -21,7 +21,7 @@ import SwapHorizIcon from '@mui/icons-material/SwapHoriz'
 
 import {
   implementedNavigationPaths,
-  isNavigationItemVisible,
+  filterVisibleNavigationItems,
   primaryNavigationItems,
   secondaryNavigationItems,
 } from '../../services/layoutes/Navigation.js'
@@ -54,7 +54,7 @@ function BottomNavMobile({ activePath = '', userRole = '', currentUser = null })
   const currentPath = normalizePath(activePath)
 
   const visibleItems = useMemo(
-    () => primaryNavigationItems.filter((item) => isNavigationItemVisible(item, userRole, currentUser)),
+    () => filterVisibleNavigationItems(primaryNavigationItems, userRole, currentUser),
     [userRole, currentUser],
   )
   const directItems = visibleItems.filter((item) => !item.children?.length)

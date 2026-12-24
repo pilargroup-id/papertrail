@@ -358,6 +358,37 @@ export function canCurrentUserRevertRp(rp, currentUser) {
   return false
 }
 
+// RP yang masih perlu tindakan user (approve / check data / edit), atau RP milik user sendiri
+// yang masih dalam proses. Baris ini tampil di halaman RP; sisanya (sudah di-approve/di-check
+// user, approved, rejected, voided) dipindah ke History RP.
+export function isRpAwaitingCurrentUser(rp, currentUser) {
+  if (!currentUser) {
+    return false
+  }
+
+  // Manager: hanya RP yang menunggu approval-nya sendiri, yaitu tahap manager pemohon (divisi
+  // sendiri) atau tahap destination manager. RP yang menunggu checker atau manager lain
+  // (termasuk RP buatan manager itu sendiri) masuk History.
+  if (isManagerUser(currentUser)) {
+    const status = getRpStatusValue(rp)
+
+    return (
+      (status === 'PENDING_REQUESTER_MANAGER' || status === 'PENDING_DESTINATION_MANAGER') &&
+      canCurrentUserApproveRp(rp, currentUser)
+    )
+  }
+
+  if (
+    canCurrentUserApproveRp(rp, currentUser) ||
+    canCurrentUserDestinationCheckRp(rp, currentUser) ||
+    canCurrentUserEditRp(rp, currentUser)
+  ) {
+    return true
+  }
+
+  return isRpCreator(currentUser, rp) && getRpStatusValue(rp).startsWith('PENDING')
+}
+
 export const canCurrentUserApproveFrp = canCurrentUserApproveRp
 export const canCurrentUserRejectFrp = canCurrentUserRejectRp
 export const canCurrentUserRevertFrp = canCurrentUserRevertRp

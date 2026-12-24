@@ -15,8 +15,8 @@ import OrganizationSwitcher from './OrganizationSwitcher.jsx'
 import { ChevronDown, ChevronLeft } from './TemplateIcons.jsx'
 import {
   defaultNavigationPath,
+  filterVisibleNavigationItems,
   implementedNavigationPaths,
-  isNavigationItemVisible,
   primaryNavigationItems,
   secondaryNavigationItems,
 } from '../../services/layoutes/Navigation.js'
@@ -61,9 +61,7 @@ function Header({
   const switcherTitle = switcherLabel && `Ganti ${switcherLabel.toLowerCase()}`
   const activeDepartmentId = getActiveDepartmentId(currentUser)
   const backMenuItem = secondaryNavigationItems.find((item) => item.id === 'back-pilargroup')
-  const visibleItems = primaryNavigationItems.filter((item) =>
-    isNavigationItemVisible(item, userRole, currentUser),
-  )
+  const visibleItems = filterVisibleNavigationItems(primaryNavigationItems, userRole, currentUser)
   const profileName = userName.trim() || 'Pengguna'
   const profileInitials = profileName
     .split(' ')
