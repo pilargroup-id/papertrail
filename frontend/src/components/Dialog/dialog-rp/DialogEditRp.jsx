@@ -9,6 +9,13 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 
 import api from '../../../services/api.js'
+import { createSavedTargetOption } from '../../../services/budgetTarget.js'
+import {
+  applyProcessRestriction,
+  getDestinationOptionsForProcess,
+  getRequiredProcessKey,
+  isDestinationAllowed,
+} from '../../../services/rpProcessRule.js'
 import { XClose } from '../../layoute/TemplateIcons.jsx'
 import TabsItemsCreate from './tabs-create-rp/TabsItemsCreate.jsx'
 import TabsVendorCreate from './tabs-create-rp/TabsVendorCreate.jsx'
@@ -98,6 +105,8 @@ function mapDestinationDepartmentOptions(departments) {
     return {
       value: id,
       label: [code, name, className].filter(Boolean).join(' - '),
+      code,
+      name,
     }
   })
 }
@@ -349,6 +358,29 @@ function getRpRequesterInfo(rp = {}, fallbackUser = {}) {
   }
 }
 
+function createEmptyProcessContext() {
+  return { requester: {}, target: {}, targetOption: null }
+}
+
+// Konteks aturan IT <-> HCGA: divisi pembuat RP + "Untuk Divisi" tersimpan (terkunci saat edit).
+function getRpProcessContext(rp = {}) {
+  const targetOption = createSavedTargetOption(rp)
+
+  return {
+    requester: {
+      id: getFirstValue(rp, ['department_id'], ''),
+      code: getFirstValue(rp, ['department_code_snapshot', 'department_code'], ''),
+      name: getFirstValue(rp, ['department_name_snapshot', 'department_name'], ''),
+    },
+    target: {
+      id: targetOption?.departmentId,
+      code: targetOption?.departmentCode,
+      name: targetOption?.departmentName,
+    },
+    targetOption,
+  }
+}
+
 function isPositiveIntegerInput(value) {
   const normalizedValue = String(value ?? '').trim()
   const numberValue = Number(normalizedValue)
@@ -374,6 +406,7 @@ function DialogEditRp({
   const [, setRequesterInfo] = useState(initialRequesterInfo)
   const [isOptionsLoading, setIsOptionsLoading] = useState(false)
   const [optionsError, setOptionsError] = useState('')
+  const [processContext, setProcessContext] = useState(createEmptyProcessContext)
 
   const resetDialogState = useCallback(() => {
     setFormValues(editInitialFormValues())
@@ -386,6 +419,7 @@ function DialogEditRp({
     setRequesterInfo(initialRequesterInfo)
     setIsOptionsLoading(false)
     setOptionsError('')
+    setProcessContext(createEmptyProcessContext())
   }, [])
 
   const handleClose = useCallback(() => {
@@ -565,15 +599,24 @@ function DialogEditRp({
         )
 
         const nextPicName = nextFormValues.pic_name || nextRequesterInfo.request_by || ''
+        const nextProcessContext = getRpProcessContext(rpDetail)
 
         setRequesterInfo(nextRequesterInfo)
-        setFormValues({
-          ...nextFormValues,
-          department_id: nextFormValues.department_id || nextRequesterInfo.department_id || '',
-          class_department_id:
-            nextFormValues.class_department_id || nextRequesterInfo.class_department_id || '',
-          pic_name: nextPicName,
-        })
+        setProcessContext(nextProcessContext)
+        // Aturan IT <-> HCGA: Divisi Pemroses yang tidak sesuai langsung dikoreksi.
+        setFormValues(
+          applyProcessRestriction(
+            {
+              ...nextFormValues,
+              department_id: nextFormValues.department_id || nextRequesterInfo.department_id || '',
+              class_department_id:
+                nextFormValues.class_department_id || nextRequesterInfo.class_department_id || '',
+              pic_name: nextPicName,
+            },
+            getRequiredProcessKey(nextProcessContext.requester, nextProcessContext.target),
+            nextDestinationDepartmentOptions,
+          ),
+        )
         setPaymentCategoryOptions(nextPaymentCategoryOptions)
         setDestinationDepartmentOptions(nextDestinationDepartmentOptions)
         setBudgetOptions(nextBudgetOptions)
@@ -586,6 +629,7 @@ function DialogEditRp({
         setDestinationDepartmentOptions([])
         setBudgetOptions([])
         setRequesterInfo(initialRequesterInfo)
+        setProcessContext(createEmptyProcessContext())
         setOptionsError(error.message || 'Gagal memuat pilihan RP.')
       } finally {
         if (!controller.signal.aborted) {
@@ -601,6 +645,15 @@ function DialogEditRp({
     }
   }, [isOpen, rp])
 
+  const requiredProcessKey = getRequiredProcessKey(
+    processContext.requester,
+    processContext.target,
+  )
+  const visibleDestinationDepartmentOptions = getDestinationOptionsForProcess(
+    destinationDepartmentOptions,
+    requiredProcessKey,
+  )
+
   const handleSubmit = async (event) => {
     event.preventDefault()
 
@@ -615,7 +668,8 @@ function DialogEditRp({
         purchase_link: item.purchase_link.trim(),
         quantity,
         unit_price: unitPrice,
-        amount: quantity * unitPrice,
+        // Estimasi value = nominal item; tidak dikalikan jumlah.
+        amount: unitPrice,
       }
     })
 
@@ -637,6 +691,14 @@ function DialogEditRp({
 
     if (!formValues.destination_department_id) {
       nextFieldErrors.destination_department_id = 'Division to process wajib dipilih.'
+    } else if (
+      !isDestinationAllowed(
+        destinationDepartmentOptions,
+        requiredProcessKey,
+        formValues.destination_department_id,
+      )
+    ) {
+      nextFieldErrors.destination_department_id = `Divisi pemroses hanya boleh ${requiredProcessKey}.`
     }
 
     if (!formValues.pic_name.trim()) {
@@ -706,13 +768,9 @@ function DialogEditRp({
 
   const isFormDisabled = isSubmitting || isOptionsLoading
   const totalAmount = formValues.items.reduce((total, item) => {
-    const quantity = Number(item.quantity)
     const unitPrice = Number(item.unit_price)
 
-    return (
-      total +
-      (Number.isFinite(quantity) ? quantity : 0) * (Number.isFinite(unitPrice) ? unitPrice : 0)
-    )
+    return total + (Number.isFinite(unitPrice) ? unitPrice : 0)
   }, 0)
 
   return (
@@ -793,7 +851,20 @@ function DialogEditRp({
             isOptionsLoading={isOptionsLoading}
             isFormDisabled={isFormDisabled}
             paymentCategoryOptions={paymentCategoryOptions}
-            destinationDepartmentOptions={destinationDepartmentOptions}
+            destinationDepartmentOptions={visibleDestinationDepartmentOptions}
+            destinationHelperText={
+              requiredProcessKey ? `Hanya ${requiredProcessKey} untuk divisi ini.` : ''
+            }
+            // "Untuk Divisi" tidak bisa diganti saat edit: divisi anggaran item tidak boleh pindah.
+            targetDepartment={{
+              options: processContext.targetOption ? [processContext.targetOption] : [],
+              value: processContext.targetOption?.value ?? '',
+              isLocked: true,
+              isLoading: isOptionsLoading,
+              label: 'Untuk Divisi',
+              placeholder: isOptionsLoading ? 'Memuat divisi...' : '-',
+              helperText: 'Tidak dapat diubah saat edit.',
+            }}
             updateValue={updateValue}
           />
 

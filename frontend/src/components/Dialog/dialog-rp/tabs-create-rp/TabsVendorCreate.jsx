@@ -4,10 +4,12 @@ import TextField from '@mui/material/TextField'
 
 import DmyDateField from '../../../forms/DmyDateField.jsx'
 import RequesterOrganizationFields from '../../RequesterOrganizationFields.jsx'
+import TargetDepartmentField from '../../TargetDepartmentField.jsx'
 import SectionHeader from '../../dialog-frp/tabs-create-frp/SectionHeader.jsx'
 import {
   autocompleteSlotProps,
   autocompleteSlots,
+  compactHelperTextSx,
 } from '../../dialog-frp/tabs-create-frp/autocompleteStyles.js'
 
 function getOptionByValue(options, value) {
@@ -26,6 +28,7 @@ function TabsVendorCreate({
   vendorOptions,
   paymentCategoryOptions,
   destinationDepartmentOptions,
+  destinationHelperText = '',
   forDepartmentOptions,
   forClassOptions,
   isProcessReadOnly = false,
@@ -34,6 +37,10 @@ function TabsVendorCreate({
   // { departmentOptions, departmentValue, classLabel, companyOptions, companyValue,
   //   isSwitching, error, onDepartmentChange, onCompanyChange }
   requesterOrganization = null,
+  // Opsional (form create RP): field "Untuk Divisi" (target budget), tampil di kiri
+  // Divisi Pemroses. { options, value, isLocked, isLoading, error, onChange, label,
+  //   placeholder, helperText }
+  targetDepartment = null,
   updateValue,
 }) {
   const showForDepartment = Array.isArray(forDepartmentOptions) && Array.isArray(forClassOptions)
@@ -206,11 +213,33 @@ function TabsVendorCreate({
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)' },
+          // Dengan "Untuk Divisi": 4 field sejajar
+          // (Untuk Divisi | Divisi Pemroses | PIC | Tanggal Dibutuhkan).
+          gridTemplateColumns: {
+            xs: '1fr',
+            sm: 'repeat(2, 1fr)',
+            md: targetDepartment ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)',
+          },
           gap: 2,
           mb: 2,
         }}
       >
+        {targetDepartment ? (
+          <TargetDepartmentField
+            options={targetDepartment.options ?? []}
+            value={targetDepartment.value}
+            isLocked={targetDepartment.isLocked}
+            isLoading={targetDepartment.isLoading}
+            disabled={isFormDisabled}
+            error={targetDepartment.error}
+            onChange={targetDepartment.onChange}
+            label={targetDepartment.label}
+            placeholder={targetDepartment.placeholder}
+            helperText={targetDepartment.helperText}
+            sx={{ maxWidth: 'none' }}
+          />
+        ) : null}
+
         <Autocomplete
           slots={autocompleteSlots}
           slotProps={autocompleteSlotProps}
@@ -238,7 +267,8 @@ function TabsVendorCreate({
                 isProcessReadOnly ? '-' : isOptionsLoading ? 'Memuat divisi...' : 'Pilih divisi pemroses'
               }
               error={Boolean(fieldErrors.destination_department_id)}
-              helperText={fieldErrors.destination_department_id}
+              helperText={fieldErrors.destination_department_id || destinationHelperText}
+              sx={{ '& .MuiFormHelperText-root': compactHelperTextSx }}
             />
           )}
         />

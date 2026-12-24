@@ -11,10 +11,10 @@ export function formatRupiah(value) {
   }).format(numberValue)}`
 }
 
-// Item RP memakai FRP Amount yang diinput; item baru = qty x unit price.
+// Item RP memakai FRP Amount yang diinput; item baru = estimasi value (tidak dikali qty).
 export function getItemFrpAmount(item) {
   if (item.source === 'new') {
-    return (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)
+    return Number(item.unitPrice) || 0
   }
 
   return Number(item.frpAmount) || 0

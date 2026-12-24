@@ -132,9 +132,8 @@ function MobileTabsItems({
   return (
     <div className="frp-dialog__items">
       {formValues.items.map((item, index) => {
-        const quantity = toNumber(item.quantity)
         const unitPrice = toNumber(item.unit_price)
-        const amount = quantity * unitPrice
+        const amount = unitPrice
         const selectedBudgetOption = getSelectedBudgetOption(budgetOptions, item.budget_id)
         const budgetAmount = formatRupiah(getBudgetMetaValue(selectedBudgetOption, 'budgetAmount'))
         const budgetRemaining = formatRupiah(
@@ -223,7 +222,7 @@ function MobileTabsItems({
               </div>
               <div className="register-user-popup__field">
                 <TextField
-                  label="Unit Price"
+                  label="Estimasi Value"
                   value={item.unit_price}
                   placeholder="100000"
                   leftIcon={TrendingUp}

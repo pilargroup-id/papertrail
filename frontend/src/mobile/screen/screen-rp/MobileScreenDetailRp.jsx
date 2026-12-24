@@ -460,7 +460,7 @@ function MobileScreenDetailRp({ rp, onBack }) {
                   <DetailRow label="Project Name" value={item?.budget_project_name_snapshot} />
                   <DetailRow label="Memo" value={item?.memo} />
                   <DetailRow label="Qty" value={formatNumber(item?.quantity)} />
-                  <DetailRow label="Unit Price" value={formatRupiah(item?.unit_price)} />
+                  <DetailRow label="Estimasi Value" value={formatRupiah(item?.unit_price)} />
                   <DetailRow label="Purchase Link" value={item?.purchase_link} />
                   <DetailRow label="Budget Remaining" value={formatRupiah(item?.budget_remaining_after ?? item?.budget_remaining)} />
                 </dl>

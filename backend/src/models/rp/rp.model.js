@@ -802,6 +802,21 @@ async function deleteRpItems(conn, rpRequestId) {
   );
 }
 
+async function deleteRpItemsByIds(conn, rpRequestId, itemIds = []) {
+  if (!itemIds.length) {
+    return;
+  }
+
+  await conn.query(
+    `
+      DELETE FROM rp_request_items
+      WHERE rp_request_id = ?
+        AND id IN (?)
+    `,
+    [rpRequestId, itemIds]
+  );
+}
+
 async function updateRpHeader(conn, id, data) {
   await conn.query(
     `
@@ -1305,6 +1320,7 @@ module.exports = {
   insertRpItem,
   updateRpItem,
   deleteRpItems,
+  deleteRpItemsByIds,
   updateRpHeader,
   updateRpHeaderForDestinationCheck,
   updateRpRequesterManagerApproved,

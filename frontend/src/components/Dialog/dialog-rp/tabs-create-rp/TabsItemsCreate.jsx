@@ -110,6 +110,8 @@ function TabsItemsCreate({
   duplicateLastItem,
   isBudgetReadOnly = false,
   canManageItems = true,
+  // Default mengikuti canManageItems; set true untuk menampilkan tombol hapus tanpa tombol tambah item.
+  canRemoveItems = canManageItems,
   // Opsional: { options, value, isLocked, isLoading, error, onChange }.
   // Jika tidak dikirim, field Target Department tidak ditampilkan.
   targetDepartment = null,
@@ -154,20 +156,19 @@ function TabsItemsCreate({
                   Jumlah
                 </TableCell>
                 <TableCell sx={{ width: 150 }} align="right">
-                  Harga Satuan (IDR)
+                  Estimasi Value (IDR)
                 </TableCell>
                 <TableCell sx={{ width: 140 }} align="right">
                   Subtotal (IDR)
                 </TableCell>
-                {canManageItems ? <TableCell sx={{ width: 52 }} /> : null}
+                {canRemoveItems ? <TableCell sx={{ width: 52 }} /> : null}
               </TableRow>
             </TableHead>
 
             <TableBody>
               {formValues.items.map((item, index) => {
-                const quantity = toNumber(item.quantity)
                 const unitPrice = toNumber(item.unit_price)
-                const amount = quantity * unitPrice
+                const amount = unitPrice
                 const selectedBudgetOption = getOptionByValue(budgetOptions, item.budget_id)
                 const budgetAmount = formatRupiah(
                   getBudgetMetaValue(selectedBudgetOption, 'budgetAmount'),
@@ -329,7 +330,7 @@ function TabsItemsCreate({
                           htmlInput: {
                             min: 0,
                             step: 1,
-                            'aria-label': `Harga satuan item ${index + 1}`,
+                            'aria-label': `Estimasi value item ${index + 1}`,
                           },
                         }}
                       />
@@ -342,7 +343,7 @@ function TabsItemsCreate({
                       {formatRupiah(Number.isFinite(amount) ? amount : 0)}
                     </TableCell>
 
-                    {canManageItems ? (
+                    {canRemoveItems ? (
                       <TableCell align="center" sx={{ pt: '8px' }}>
                         <IconButton
                           size="small"

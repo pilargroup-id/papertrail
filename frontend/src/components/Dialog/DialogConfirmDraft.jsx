@@ -25,6 +25,7 @@ function DialogConfirmDraft({
   title = 'Simpan sebagai draft?',
   message = 'Form ini belum disubmit. Simpan sebagai draft agar bisa dilanjutkan nanti?',
   note = '',
+  discardLabel = 'Jangan Simpan',
   onSaveDraft,
   onDiscard,
   onCancel,
@@ -72,7 +73,12 @@ function DialogConfirmDraft({
           <Typography
             variant="h6"
             id="dialog-confirm-draft-title"
-            sx={{ fontWeight: 700, fontSize: '1.0625rem', lineHeight: 1.3, color: '#fff' }}
+            sx={{
+              fontWeight: 700,
+              fontSize: '1.0625rem',
+              lineHeight: 1.3,
+              color: '#fff',
+            }}
           >
             {title}
           </Typography>
@@ -122,12 +128,13 @@ function DialogConfirmDraft({
           onClick={onDiscard}
           sx={{ ...baseButtonSx, mr: { sm: 'auto' }, px: 1.5 }}
         >
-          Jangan Simpan
+          {discardLabel}
         </Button>
 
         <Button
           variant="outlined"
           onClick={onCancel}
+          autoFocus={!onSaveDraft}
           sx={{
             ...baseButtonSx,
             color: '#344968',
@@ -141,22 +148,25 @@ function DialogConfirmDraft({
           Batal
         </Button>
 
-        <Button
-          variant="contained"
-          onClick={onSaveDraft}
-          autoFocus
-          sx={{
-            ...baseButtonSx,
-            minWidth: 120,
-            bgcolor: 'var(--accent-teal, #2a9d8f)',
-            '&:hover': {
-              bgcolor: 'var(--accent-teal-dark, #21867a)',
-              boxShadow: 'none',
-            },
-          }}
-        >
-          Simpan Draft
-        </Button>
+        {/* Tanpa onSaveDraft, dialog hanya menjadi konfirmasi buang perubahan. */}
+        {onSaveDraft ? (
+          <Button
+            variant="contained"
+            onClick={onSaveDraft}
+            autoFocus
+            sx={{
+              ...baseButtonSx,
+              minWidth: 120,
+              bgcolor: 'var(--accent-teal, #2a9d8f)',
+              '&:hover': {
+                bgcolor: 'var(--accent-teal-dark, #21867a)',
+                boxShadow: 'none',
+              },
+            }}
+          >
+            Simpan Draft
+          </Button>
+        ) : null}
       </Stack>
     </Dialog>
   )

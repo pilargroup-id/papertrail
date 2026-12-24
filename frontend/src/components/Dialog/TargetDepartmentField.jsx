@@ -4,6 +4,7 @@ import TextField from '@mui/material/TextField'
 import {
   autocompleteSlotProps,
   autocompleteSlots,
+  compactHelperTextSx,
 } from './dialog-frp/tabs-create-frp/autocompleteStyles.js'
 
 function getOptionByValue(options, value) {
@@ -32,8 +33,8 @@ function TargetDepartmentField({
   sx,
 }) {
   const defaultHelperText = isLocked
-    ? 'Mengikuti department aktif Anda (tidak memiliki akses CROSS_BUDGET).'
-    : 'Pilihan budget item mengikuti target department ini. Mengganti target akan mengosongkan budget item.'
+    ? 'Mengikuti divisi aktif Anda.'
+    : 'Mengganti divisi mengosongkan budget item.'
 
   return (
     <Autocomplete
@@ -60,6 +61,7 @@ function TargetDepartmentField({
           }
           error={Boolean(error)}
           helperText={error || helperText || defaultHelperText}
+          sx={{ '& .MuiFormHelperText-root': compactHelperTextSx }}
         />
       )}
     />

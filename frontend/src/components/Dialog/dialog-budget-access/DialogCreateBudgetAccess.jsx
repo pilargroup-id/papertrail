@@ -34,7 +34,7 @@ function DialogCreateBudgetAccesRules({
     setSubmitError('')
     setIsSubmitting(false)
     setDepartmentOptions([])
-    setIsOptionsLoading(false)
+    setIsOptionsLoading(false)  
     setOptionsError('')
   }, [])
 

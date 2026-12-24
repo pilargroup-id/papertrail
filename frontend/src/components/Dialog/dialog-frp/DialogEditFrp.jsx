@@ -10,7 +10,7 @@ import Typography from '@mui/material/Typography'
 
 import api from '../../../services/api.js'
 import { getBudgetPeriod, getBudgetPeriods, getItemsBudgetPeriodError } from '../../../services/budgetPeriod.js'
-import { loadBudgetRows } from '../../../services/budgetTarget.js'
+import { createSavedTargetOption, loadBudgetRows } from '../../../services/budgetTarget.js'
 import { XClose } from '../../layoute/TemplateIcons.jsx'
 import TabsInformation from './tabs-create-frp/TabsInformation.jsx'
 import TabsItems from './tabs-create-frp/TabsItems.jsx'
@@ -703,6 +703,8 @@ function DialogEditFrp({
   const [optionsError, setOptionsError] = useState('')
   const [attachmentDraft, setAttachmentDraft] = useState(editInitialAttachmentDraft)
   const [existingAttachments, setExistingAttachments] = useState([])
+  // "Untuk Divisi" tersimpan di FRP; terkunci saat edit (divisi budget tidak boleh pindah).
+  const [savedTargetOption, setSavedTargetOption] = useState(null)
   const [attachmentActionError, setAttachmentActionError] = useState('')
   const attachmentFilesRef = useRef([])
 
@@ -730,6 +732,7 @@ function DialogEditFrp({
     setOptionsError('')
     setAttachmentDraft(editInitialAttachmentDraft())
     setExistingAttachments([])
+    setSavedTargetOption(null)
     setAttachmentActionError('')
   }
 
@@ -1156,6 +1159,7 @@ function DialogEditFrp({
         setFrpDocumentTypeOptions(nextFrpDocumentTypeOptions)
         setBudgetOptions(nextBudgetOptions)
         setExistingAttachments(nextExistingAttachments)
+        setSavedTargetOption(createSavedTargetOption(frpDetail))
         setAttachmentDraft({
           files: [],
           documentTypeId: getInitialAttachmentDocumentTypeId(frpDetail, nextFormValues),
@@ -1173,6 +1177,7 @@ function DialogEditFrp({
         setFrpDocumentTypeOptions([])
         setBudgetOptions([])
         setExistingAttachments([])
+        setSavedTargetOption(null)
         setAttachmentDraft(editInitialAttachmentDraft())
         setAttachmentActionError('')
         setOptionsError(error.message || 'Gagal memuat pilihan FRP.')
@@ -1206,6 +1211,15 @@ function DialogEditFrp({
     formValues.frp_date,
   )
 
+  const selectedDocumentTypeIdValues = formValues.document_type_ids.map(String)
+  const attachmentDocumentTypeId =
+    (attachmentDraft.documentTypeId &&
+    selectedDocumentTypeIdValues.includes(String(attachmentDraft.documentTypeId))
+      ? attachmentDraft.documentTypeId
+      : '') ||
+    selectedDocumentTypeIdValues[0] ||
+    String(frpDocumentTypeOptions[0]?.value ?? '')
+
   const handleSubmit = async (event) => {
     event.preventDefault()
 
@@ -1220,7 +1234,8 @@ function DialogEditFrp({
         memo: item.memo.trim(),
         quantity,
         unit_price: unitPrice,
-        amount: quantity * unitPrice,
+        // Estimasi value = nominal item; tidak dikalikan jumlah.
+        amount: unitPrice,
       }
     })
 
@@ -1278,9 +1293,15 @@ function DialogEditFrp({
       }
 
       if (!Number.isFinite(item.unit_price) || item.unit_price < 0) {
-        nextFieldErrors[`items.${index}.unit_price`] = 'Unit price harus berupa angka valid.'
+        nextFieldErrors[`items.${index}.unit_price`] = 'Estimasi value harus berupa angka valid.'
       }
     })
+
+    // Field "Attachment Document Type" tidak ditampilkan: lampiran memakai Required Documents
+    // pertama, atau tipe dokumen FRP pertama bila Required Documents kosong.
+    if (attachmentDraft.files.length > 0 && !attachmentDocumentTypeId) {
+      nextFieldErrors.attachment_file = 'Tipe dokumen FRP belum tersedia untuk lampiran.'
+    }
 
     // Error periode dihitung langsung dari FRP Date + budget terpilih, jadi tidak disimpan di state.
     if (Object.keys(nextFieldErrors).length > 0 || itemsBudgetPeriodError) {
@@ -1331,7 +1352,7 @@ function DialogEditFrp({
         try {
           await Promise.all(
             attachmentDraft.files.map((attachment) =>
-              uploadEditFrpAttachment(updatedFrpId, attachment, attachmentDraft.documentTypeId),
+              uploadEditFrpAttachment(updatedFrpId, attachment, attachmentDocumentTypeId),
             ),
           )
         } catch (error) {
@@ -1357,10 +1378,9 @@ function DialogEditFrp({
   const isFormDisabled = isSubmitting || isOptionsLoading
   const exchangeRate = toNumber(formValues.exchange_rate || 1)
   const totalAmountIdr = formValues.items.reduce((total, item) => {
-    const quantity = toNumber(item.quantity)
     const unitPrice = toNumber(item.unit_price)
 
-    return total + quantity * unitPrice * exchangeRate
+    return total + unitPrice * exchangeRate
   }, 0)
   const filteredVendorBankOptions = formValues.vendor_id
     ? vendorBankOptions.filter(
@@ -1474,6 +1494,17 @@ function DialogEditFrp({
             updateAttachmentFile={updateAttachmentFile}
             removeAttachmentDraft={removeAttachmentDraft}
             previewAttachmentDraft={previewAttachmentDraft}
+            showAttachmentDocumentType={false}
+            // "Untuk Divisi" di samping FRP Date, terkunci: divisi budget item tidak boleh pindah.
+            targetDepartment={{
+              options: savedTargetOption ? [savedTargetOption] : [],
+              value: savedTargetOption?.value ?? '',
+              isLocked: true,
+              isLoading: isOptionsLoading,
+              label: 'Untuk Divisi',
+              placeholder: isOptionsLoading ? 'Memuat divisi...' : '-',
+              helperText: 'Tidak dapat diubah saat edit.',
+            }}
           />
 
           <TabsVendor

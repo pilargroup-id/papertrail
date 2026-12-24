@@ -14,6 +14,7 @@ import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank'
 import { Eye, FileText01, Trash03, Upload } from '../../../layoute/TemplateIcons.jsx'
 import DmyDateField from '../../../forms/DmyDateField.jsx'
 import RequesterOrganizationFields from '../../RequesterOrganizationFields.jsx'
+import TargetDepartmentField from '../../TargetDepartmentField.jsx'
 import RpFieldHint from './RpFieldHint.jsx'
 import SectionHeader from './SectionHeader.jsx'
 import {
@@ -89,6 +90,13 @@ function TabsInformation({
   rpHints = {},
   // Opsional (form create FRP): company/divisi/kelas pembuat dari context auth.
   requesterOrganization = null,
+  // Opsional (form create FRP): field "Untuk Divisi" (target budget), tampil di samping
+  // FRP Date. { options, value, isLocked, isLoading, error, onChange, label, placeholder,
+  //   helperText }
+  targetDepartment = null,
+  // false = field "Attachment Document Type" disembunyikan; tipe dokumen lampiran diisi
+  // otomatis oleh parent (mis. dari Required Documents pertama).
+  showAttachmentDocumentType = true,
 }) {
   const attachmentFiles = attachmentDraft.files ?? []
   const attachmentTitle =
@@ -96,6 +104,27 @@ function TabsInformation({
   const selectedDocumentTypeIds = formValues.document_type_ids.map(String)
   const selectedDocumentTypeOptions = frpDocumentTypeDropdownOptions.filter((option) =>
     selectedDocumentTypeIds.includes(String(option.value)),
+  )
+  // Dengan "Untuk Divisi", Internal PO turun ke baris kedua agar baris pertama tetap 4 kolom.
+  // Baris kedua mengikuti grid 4 kolom yang sama; Required Documents mengisi sisa kolom.
+  const hasTargetDepartment = Boolean(targetDepartment)
+  const secondRowItemCount =
+    (hasTargetDepartment ? 1 : 0) + 1 + (showAttachmentDocumentType ? 1 : 0) + 1
+  const secondRowColumnCount = hasTargetDepartment ? 4 : secondRowItemCount
+  const requiredDocumentsSpan = hasTargetDepartment ? 4 - (secondRowItemCount - 1) : 1
+
+  const internalPoField = (
+    <TextField
+      fullWidth
+      size="small"
+      label="Internal PO Number"
+      placeholder="Input internal PO number"
+      value={formValues.internal_po_number}
+      disabled={isFormDisabled}
+      error={Boolean(fieldErrors.internal_po_number)}
+      helperText={fieldErrors.internal_po_number}
+      onChange={(event) => updateValue('internal_po_number', event.target.value)}
+    />
   )
 
   return (
@@ -129,6 +158,22 @@ function TabsInformation({
           helperText={fieldErrors.frp_date}
           onChange={(nextValue) => updateValue('frp_date', nextValue)}
         />
+
+        {targetDepartment ? (
+          <TargetDepartmentField
+            options={targetDepartment.options ?? []}
+            value={targetDepartment.value}
+            isLocked={targetDepartment.isLocked}
+            isLoading={isOptionsLoading || targetDepartment.isLoading}
+            disabled={isFormDisabled}
+            error={targetDepartment.error}
+            onChange={targetDepartment.onChange}
+            label={targetDepartment.label}
+            placeholder={targetDepartment.placeholder}
+            helperText={targetDepartment.helperText}
+            sx={{ maxWidth: 'none' }}
+          />
+        ) : null}
 
         <Autocomplete
 
@@ -166,28 +211,24 @@ function TabsInformation({
           onChange={(event) => updateValue('external_document_number', event.target.value)}
         />
 
-        <TextField
-          fullWidth
-          size="small"
-          label="Internal PO Number"
-          placeholder="Input internal PO number"
-          value={formValues.internal_po_number}
-          disabled={isFormDisabled}
-          error={Boolean(fieldErrors.internal_po_number)}
-          helperText={fieldErrors.internal_po_number}
-          onChange={(event) => updateValue('internal_po_number', event.target.value)}
-        />
+        {hasTargetDepartment ? null : internalPoField}
       </Box>
 
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' },
+          gridTemplateColumns: {
+            xs: '1fr',
+            sm: hasTargetDepartment ? 'repeat(2, 1fr)' : '1fr',
+            md: `repeat(${secondRowColumnCount}, 1fr)`,
+          },
           gap: 2,
           alignItems: 'start',
           mb: 2,
         }}
       >
+        {hasTargetDepartment ? internalPoField : null}
+
         <Autocomplete
           slots={autocompleteSlots}
           slotProps={autocompleteSlotProps}
@@ -196,6 +237,11 @@ function TabsInformation({
           fullWidth
           size="small"
           limitTags={2}
+          sx={
+            requiredDocumentsSpan > 1
+              ? { gridColumn: { md: `span ${requiredDocumentsSpan}` } }
+              : undefined
+          }
           options={frpDocumentTypeDropdownOptions}
           value={selectedDocumentTypeOptions}
           getOptionLabel={(option) => option?.label ?? ''}
@@ -232,29 +278,30 @@ function TabsInformation({
           )}
         />
 
-        <Autocomplete
-
-          slots={autocompleteSlots}
-          slotProps={autocompleteSlotProps}
-          fullWidth
-          size="small"
-          options={attachmentDocumentTypeOptions}
-          value={getOptionByValue(attachmentDocumentTypeOptions, attachmentDraft.documentTypeId)}
-          getOptionLabel={(option) => option?.label ?? ''}
-          isOptionEqualToValue={(option, value) => String(option.value) === String(value?.value)}
-          disabled={isFormDisabled}
-          loading={isOptionsLoading}
-          onChange={(_, option) => updateAttachmentDocumentType(option?.value ?? '')}
-          renderInput={(params) => (
-            <TextField
-              {...params}
-              label="Attachment Document Type"
-              placeholder={isOptionsLoading ? 'Memuat document...' : 'Pilih document type'}
-              error={Boolean(fieldErrors.attachment_document_type_id)}
-              helperText={fieldErrors.attachment_document_type_id}
-            />
-          )}
-        />
+        {showAttachmentDocumentType ? (
+          <Autocomplete
+            slots={autocompleteSlots}
+            slotProps={autocompleteSlotProps}
+            fullWidth
+            size="small"
+            options={attachmentDocumentTypeOptions}
+            value={getOptionByValue(attachmentDocumentTypeOptions, attachmentDraft.documentTypeId)}
+            getOptionLabel={(option) => option?.label ?? ''}
+            isOptionEqualToValue={(option, value) => String(option.value) === String(value?.value)}
+            disabled={isFormDisabled}
+            loading={isOptionsLoading}
+            onChange={(_, option) => updateAttachmentDocumentType(option?.value ?? '')}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                label="Attachment Document Type"
+                placeholder={isOptionsLoading ? 'Memuat document...' : 'Pilih document type'}
+                error={Boolean(fieldErrors.attachment_document_type_id)}
+                helperText={fieldErrors.attachment_document_type_id}
+              />
+            )}
+          />
+        ) : null}
 
         <Stack spacing={1}>
           <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>

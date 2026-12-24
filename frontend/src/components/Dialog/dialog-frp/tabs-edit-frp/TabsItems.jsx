@@ -373,16 +373,15 @@ function TabsItems({
           <div className="frp-dialog__section-copy">
             <p className="frp-dialog__section-title">Item List</p>
             <p className="frp-dialog__section-desc">
-              Rincian budget, quantity, dan harga satuan untuk setiap item pembayaran.
+              Rincian budget, quantity, dan estimasi value untuk setiap item pembayaran.
             </p>
           </div>
         </div>
 
         <div className="frp-dialog__items">
           {formValues.items.map((item, index) => {
-            const quantity = toNumber(item.quantity)
             const unitPrice = toNumber(item.unit_price)
-            const amountIdr = quantity * unitPrice * exchangeRate
+            const amountIdr = unitPrice * exchangeRate
             const selectedBudgetOption = getSelectedBudgetOption(budgetOptions, item.budget_id)
             const budgetAmount = formatRupiah(
               getBudgetMetaValue(selectedBudgetOption, 'budgetAmount'),
@@ -475,9 +474,9 @@ function TabsItems({
                   </div>
                   <div className="register-user-popup__field">
                     <TextField
-                      label={`Unit Price (${currencyCode || 'IDR'})`}
+                      label={`Estimasi Value (${currencyCode || 'IDR'})`}
                       value={item.unit_price}
-                      placeholder="Input unit price"
+                      placeholder="Input estimasi value"
                       leftIcon={TrendingUp}
                       type="number"
                       min="0"

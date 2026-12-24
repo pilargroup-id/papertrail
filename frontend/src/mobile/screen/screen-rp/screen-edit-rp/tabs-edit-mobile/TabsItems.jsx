@@ -60,10 +60,9 @@ function MobileTabsItems({
   addItem,
 }) {
   const totalAmount = formValues.items.reduce((total, item) => {
-    const quantity = toNumber(item.quantity)
     const unitPrice = toNumber(item.unit_price)
 
-    return total + quantity * unitPrice
+    return total + unitPrice
   }, 0)
 
   return (
@@ -81,9 +80,8 @@ function MobileTabsItems({
       {formValues.items.map((item, index) => {
         const selectedBudgetOption = getSelectedBudgetOption(budgetOptions, item.budget_id)
         const budgetRemaining = formatRupiah(getBudgetRemaining(selectedBudgetOption))
-        const quantity = toNumber(item.quantity)
         const unitPrice = toNumber(item.unit_price)
-        const amount = quantity * unitPrice
+        const amount = unitPrice
 
         return (
           <div className="frp-dialog__item" key={`rp-item-${index}`}>
@@ -157,7 +155,7 @@ function MobileTabsItems({
             <div className="register-user-popup__grid register-user-popup__grid--frp-three">
               <div className="register-user-popup__field">
                 <TextField
-                  label="Nominal"
+                  label="Estimasi Value"
                   value={item.unit_price}
                   placeholder="100000"
                   leftIcon={TrendingUp}

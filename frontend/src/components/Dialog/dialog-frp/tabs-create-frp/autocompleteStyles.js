@@ -82,3 +82,11 @@ export const autocompleteCheckboxSx = {
   color: 'text.secondary',
   '&.Mui-checked': { color: ACCENT_COLOR },
 }
+
+// Helper text dibuat ringkas & kecil agar tidak memakan tinggi baris grid.
+export const compactHelperTextSx = {
+  mx: 0,
+  mt: 0.5,
+  fontSize: '0.6875rem',
+  lineHeight: 1.3,
+}

@@ -386,7 +386,7 @@ const itemColumns = [
   },
   {
     key: 'unitPrice',
-    header: 'Unit Price (IDR)',
+    header: 'Estimasi Value (IDR)',
     align: 'right',
     accessor: 'unit_price',
     format: formatRupiah,

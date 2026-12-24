@@ -548,7 +548,7 @@ function MobileScreenDetailFrp({ frp, onBack }) {
                   <DetailRow label="Project Name" value={item?.budget_project_name_snapshot} />
                   <DetailRow label="Memo" value={item?.memo} />
                   <DetailRow label="Qty" value={formatNumber(item?.quantity)} />
-                  <DetailRow label="Unit Price" value={formatRupiah(item?.unit_price)} />
+                  <DetailRow label="Estimasi Value" value={formatRupiah(item?.unit_price)} />
                   <DetailRow label="Remaining Before" value={formatRupiah(item?.budget_remaining_before)} />
                   <DetailRow label="Remaining After" value={formatRupiah(item?.budget_remaining_after)} />
                 </dl>

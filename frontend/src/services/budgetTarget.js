@@ -76,8 +76,9 @@ function mapTargetDepartmentOptions(targets) {
       const departmentId = String(getFirstValue(target, ['department_id'], ''))
       const classDepartmentId = String(getFirstValue(target, ['class_department_id'], ''))
       const departmentName = getFirstValue(target, ['department_name_snapshot'], '')
+      const departmentCode = getFirstValue(target, ['department_code_snapshot'], '')
       const departmentLabel =
-        [getFirstValue(target, ['department_code_snapshot'], ''), departmentName]
+        [departmentCode, departmentName]
           .filter(Boolean)
           .join(' - ') || `Divisi #${departmentId}`
       const className = getFirstValue(target, ['class_name_snapshot', 'class_code_snapshot'], '')
@@ -89,6 +90,8 @@ function mapTargetDepartmentOptions(targets) {
         label: shouldShowClass ? `${departmentLabel} (${className})` : departmentLabel,
         departmentId,
         classDepartmentId,
+        departmentCode,
+        departmentName,
       }
     })
     .filter((option) => option.value)
@@ -106,6 +109,8 @@ function createOwnTargetOption(requesterInfo = {}) {
     label: requesterInfo.division || `Divisi #${requesterInfo.department_id}`,
     departmentId: String(requesterInfo.department_id),
     classDepartmentId: String(requesterInfo.class_department_id),
+    departmentCode: requesterInfo.department_code ?? '',
+    departmentName: requesterInfo.department_name ?? '',
   }
 }
 
@@ -229,4 +234,43 @@ export function loadEligibleBudgetRows(params, signal) {
  */
 export function loadBudgetRows(params, signal) {
   return loadAllBudgetPages(api.budgets.list, params, signal)
+}
+
+/**
+ * "Untuk Divisi" (target budget) yang tersimpan di header RP/FRP, untuk form edit.
+ * Saat edit target tidak bisa diganti (backend menolak perubahan divisi anggaran), jadi
+ * field hanya ditampilkan terkunci. Dokumen lama tanpa target_* memakai divisi pembuat.
+ * Mengembalikan option { value, label, departmentId, classDepartmentId, departmentCode,
+ * departmentName } atau null.
+ */
+export function createSavedTargetOption(header = {}) {
+  const hasSavedTarget = Boolean(header?.target_department_id && header?.target_class_department_id)
+  const pick = (targetKeys, ownKeys) =>
+    getFirstValue(header, hasSavedTarget ? targetKeys : ownKeys, '')
+  const departmentId = String(pick(['target_department_id'], ['department_id']))
+  const classDepartmentId = String(
+    pick(['target_class_department_id'], ['class_department_id']) || departmentId,
+  )
+  const value = getTargetKey(departmentId, classDepartmentId)
+
+  if (!value) {
+    return null
+  }
+
+  const departmentCode = pick(['target_department_code_snapshot'], ['department_code_snapshot'])
+  const departmentName = pick(['target_department_name_snapshot'], ['department_name_snapshot'])
+  const className = pick(['target_class_name_snapshot'], ['class_name_snapshot'])
+  const departmentLabel =
+    [departmentCode, departmentName].filter(Boolean).join(' - ') || `Divisi #${departmentId}`
+  const shouldShowClass =
+    classDepartmentId !== departmentId && className && className !== departmentName
+
+  return {
+    value,
+    label: shouldShowClass ? `${departmentLabel} (${className})` : departmentLabel,
+    departmentId,
+    classDepartmentId,
+    departmentCode,
+    departmentName,
+  }
 }

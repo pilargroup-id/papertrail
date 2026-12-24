@@ -522,14 +522,14 @@ function validateCreatePayload(body = {}) {
 
     const quantity = normalizeNumber(item.quantity, 0);
     const unitPrice = normalizeNumber(item.unit_price, 0);
-    const amount = normalizeNumber(item.amount, quantity * unitPrice);
+    const amount = normalizeNumber(item.amount, unitPrice);
 
     if (quantity <= 0) {
       throw new Error(`Jumlah pada item ${index + 1} harus lebih dari 0.`);
     }
 
     if (unitPrice <= 0) {
-      throw new Error(`Harga satuan pada item ${index + 1} harus lebih dari 0.`);
+      throw new Error(`Estimasi value pada item ${index + 1} harus lebih dari 0.`);
     }
 
     if (amount <= 0) {
@@ -545,7 +545,7 @@ async function buildFrpItems(conn, bodyItems = [], currencySnapshot = {}, header
   for (const item of bodyItems) {
     const quantity = normalizeNumber(item.quantity, 0);
     const unitPrice = normalizeNumber(item.unit_price, 0);
-    const amountOriginal = normalizeNumber(item.amount, quantity * unitPrice);
+    const amountOriginal = normalizeNumber(item.amount, unitPrice);
     const amountIdr = amountOriginal * exchangeRate;
 
     const budget = await getBudgetForUpdate(conn, item.budget_id);

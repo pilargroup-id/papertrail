@@ -552,7 +552,7 @@ function TabsItems({
                   Qty
                 </TableCell>
                 <TableCell sx={{ width: 170 }} align="right">
-                  Unit Price ({currencyCode || 'IDR'})
+                  Estimasi Value ({currencyCode || 'IDR'})
                 </TableCell>
                 <TableCell sx={{ width: 150 }} align="right">
                   Amount (IDR)
@@ -563,9 +563,8 @@ function TabsItems({
 
             <TableBody>
               {formValues.items.map((item, index) => {
-                const quantity = toNumber(item.quantity)
                 const unitPrice = toNumber(item.unit_price)
-                const amountIdr = quantity * unitPrice * exchangeRate
+                const amountIdr = unitPrice * exchangeRate
                 const selectedBudgetOption = getSelectedBudgetOption(budgetOptions, item.budget_id)
                 const rowBudgetOptions = getBudgetOptionsForRow(
                   formValues.items,
@@ -721,7 +720,7 @@ function TabsItems({
                           htmlInput: {
                             min: 0,
                             step: 1,
-                            'aria-label': `Unit price item ${index + 1}`,
+                            'aria-label': `Estimasi value item ${index + 1}`,
                           },
                         }}
                       />

@@ -444,7 +444,8 @@ function MobileScreenCreateRp({
         purchase_link: item.purchase_link.trim(),
         quantity,
         unit_price: unitPrice,
-        amount: quantity * unitPrice,
+        // Estimasi value = nominal item; tidak dikalikan jumlah.
+        amount: unitPrice,
       }
     })
 

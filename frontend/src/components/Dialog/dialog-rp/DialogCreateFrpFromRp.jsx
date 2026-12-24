@@ -874,7 +874,7 @@ function DialogCreateFrpFromRp({
         }
 
         if (!(Number(item.unitPrice) > 0)) {
-          nextFieldErrors[`items.${index}.unit_price`] = 'Unit price harus > 0.'
+          nextFieldErrors[`items.${index}.unit_price`] = 'Estimasi value harus > 0.'
         }
 
         return

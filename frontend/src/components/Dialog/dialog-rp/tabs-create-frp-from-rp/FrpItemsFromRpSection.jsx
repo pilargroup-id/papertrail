@@ -232,7 +232,7 @@ function NewItemCells({ item, index, fieldErrors, isFormDisabled, isOptionsLoadi
           helperText={unitPriceError}
           onChange={(event) => updateItem(index, { unitPrice: event.target.value })}
           slotProps={{
-            htmlInput: { min: 0, step: 1, 'aria-label': `Unit price item ${index + 1}` },
+            htmlInput: { min: 0, step: 1, 'aria-label': `Estimasi value item ${index + 1}` },
           }}
         />
       </TableCell>
@@ -312,7 +312,7 @@ function FrpItemsFromRpSection({
                 Qty
               </TableCell>
               <TableCell sx={{ width: 150 }} align="right">
-                Unit Price
+                Estimasi Value
               </TableCell>
               <TableCell sx={{ width: 180 }} align="right">
                 RP Amount

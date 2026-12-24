@@ -12,14 +12,9 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded'
 
 import api from '../../../services/api.js'
 import {
-  formatPeriod,
   getBudgetPeriod,
   getBudgetPeriods,
-  getBudgetPeriodOptions,
   getItemsBudgetPeriodError,
-  getPeriodFromDate,
-  getPeriodKey,
-  isBudgetInPeriod,
 } from '../../../services/budgetPeriod.js'
 import {
   BUDGET_TARGET_MODULES,
@@ -690,8 +685,6 @@ function DialogCreateFrp({
   const [canSwitchTarget, setCanSwitchTarget] = useState(false)
   const [isBudgetLoading, setIsBudgetLoading] = useState(false)
   const [budgetScopeError, setBudgetScopeError] = useState('')
-  // Periode yang dipilih manual ('YYYY-MM'); kosong = mengikuti bulan FRP Date.
-  const [selectedPeriodKey, setSelectedPeriodKey] = useState('')
   const attachmentFilesRef = useRef([])
   const baselineFormValuesRef = useRef(null)
   const draftUserIdRef = useRef('')
@@ -738,7 +731,6 @@ function DialogCreateFrp({
     setCanSwitchTarget(false)
     setIsBudgetLoading(false)
     setBudgetScopeError('')
-    setSelectedPeriodKey('')
     setRequesterOrganization(initialRequesterOrganization)
     setIsSwitchingOrganization(false)
     setOrganizationError('')
@@ -840,25 +832,6 @@ function DialogCreateFrp({
     reloadBudgetsForTarget(option)
   }
 
-  const handleBudgetPeriodChange = (option) => {
-    if (!option) {
-      return
-    }
-
-    setSelectedPeriodKey(option.value)
-    // Budget item di luar periode terpilih dikosongkan; yang masih sesuai dipertahankan.
-    setFormValues((currentValues) => ({
-      ...currentValues,
-      items: currentValues.items.map((item) => {
-        const budgetOption = budgetOptions.find(
-          (currentOption) => String(currentOption.value) === String(item.budget_id),
-        )
-
-        return isBudgetInPeriod(budgetOption, option.period) ? item : { ...item, budget_id: '' }
-      }),
-    }))
-  }
-
   const handleClose = () => {
     resetDialogState()
     onClose?.()
@@ -923,7 +896,6 @@ function DialogCreateFrp({
     clearFormDraft(FORM_DRAFT_KEYS.FRP_CREATE, draftUserIdRef.current)
     baselineFormValuesRef.current = serializeFormValues(initialValues)
     setFormValues(initialValues)
-    setSelectedPeriodKey('')
     setFieldErrors({})
     setRestoredDraft(null)
     setAttachmentDraft((currentDraft) => ({
@@ -933,11 +905,6 @@ function DialogCreateFrp({
   }
 
   const updateValue = (fieldName, value) => {
-    if (fieldName === 'frp_date') {
-      // Periode kembali mengikuti bulan FRP Date yang baru.
-      setSelectedPeriodKey('')
-    }
-
     setFormValues((currentValues) => ({
       ...currentValues,
       [fieldName]: value,
@@ -1451,17 +1418,14 @@ function DialogCreateFrp({
     formValues.frp_date,
   )
 
-  const frpPeriod = getPeriodFromDate(formValues.frp_date)
-  const budgetPeriodOptions = getBudgetPeriodOptions(budgetOptions, frpPeriod)
-  // Pilihan manual yang tidak ada lagi (mis. setelah ganti divisi) kembali ke periode FRP Date.
-  const activePeriodOption =
-    budgetPeriodOptions.find((option) => option.value === selectedPeriodKey) ??
-    budgetPeriodOptions.find((option) => option.value === getPeriodKey(frpPeriod)) ??
-    null
-  const budgetPeriodError =
-    activePeriodOption && frpPeriod && activePeriodOption.value !== getPeriodKey(frpPeriod)
-      ? `FRP Date masih ${formatPeriod(frpPeriod)}. Ubah FRP Date ke ${activePeriodOption.label} agar FRP bisa dikirim.`
-      : ''
+  const selectedDocumentTypeIdValues = formValues.document_type_ids.map(String)
+  const attachmentDocumentTypeId =
+    (attachmentDraft.documentTypeId &&
+    selectedDocumentTypeIdValues.includes(String(attachmentDraft.documentTypeId))
+      ? attachmentDraft.documentTypeId
+      : '') ||
+    selectedDocumentTypeIdValues[0] ||
+    String(frpDocumentTypeOptions[0]?.value ?? '')
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -1477,7 +1441,8 @@ function DialogCreateFrp({
         memo: item.memo.trim(),
         quantity,
         unit_price: unitPrice,
-        amount: quantity * unitPrice,
+        // Estimasi value = nominal item; tidak dikalikan jumlah.
+        amount: unitPrice,
       }
     })
 
@@ -1551,9 +1516,15 @@ function DialogCreateFrp({
       }
 
       if (!Number.isFinite(item.unit_price) || item.unit_price < 0) {
-        nextFieldErrors[`items.${index}.unit_price`] = 'Harga satuan harus berupa angka yang valid.'
+        nextFieldErrors[`items.${index}.unit_price`] = 'Estimasi value harus berupa angka yang valid.'
       }
     })
+
+    // Field "Attachment Document Type" tidak ditampilkan: lampiran memakai Required Documents
+    // pertama, atau tipe dokumen FRP pertama bila Required Documents kosong.
+    if (attachmentDraft.files.length > 0 && !attachmentDocumentTypeId) {
+      nextFieldErrors.attachment_file = 'Tipe dokumen FRP belum tersedia untuk lampiran.'
+    }
 
     // Error periode dihitung langsung dari FRP Date + budget terpilih, jadi tidak disimpan di state.
     if (Object.keys(nextFieldErrors).length > 0 || itemsBudgetPeriodError) {
@@ -1611,7 +1582,7 @@ function DialogCreateFrp({
         try {
           await Promise.all(
             attachmentDraft.files.map((attachment) =>
-              uploadCreatedFrpAttachment(createdFrpId, attachment, attachmentDraft.documentTypeId),
+              uploadCreatedFrpAttachment(createdFrpId, attachment, attachmentDocumentTypeId),
             ),
           )
         } catch (error) {
@@ -1637,10 +1608,9 @@ function DialogCreateFrp({
   const isFormDisabled = isSubmitting || isOptionsLoading || isSwitchingOrganization
   const exchangeRate = toNumber(formValues.exchange_rate || 1)
   const totalAmountIdr = formValues.items.reduce((total, item) => {
-    const quantity = toNumber(item.quantity)
     const unitPrice = toNumber(item.unit_price)
 
-    return total + quantity * unitPrice * exchangeRate
+    return total + unitPrice * exchangeRate
   }, 0)
   const filteredVendorBankOptions = formValues.vendor_id
     ? vendorBankOptions.filter(
@@ -1759,6 +1729,26 @@ function DialogCreateFrp({
               updateAttachmentFile={updateAttachmentFile}
               removeAttachmentDraft={removeAttachmentDraft}
               previewAttachmentDraft={previewAttachmentDraft}
+              showAttachmentDocumentType={false}
+              // "Untuk Divisi" (pemilik budget item) di samping FRP Date; default divisi sendiri.
+              // Tanpa aturan CROSS_BUDGET field dikunci ke divisi auth.
+              targetDepartment={{
+                options: targetDepartmentOptions,
+                value: getTargetKey(
+                  formValues.target_department_id,
+                  formValues.target_class_department_id,
+                ),
+                isLocked: !canSwitchTarget,
+                isLoading: isBudgetLoading,
+                error: fieldErrors.target_department_id || budgetScopeError,
+                onChange: handleTargetDepartmentChange,
+                label: 'Untuk Divisi',
+                placeholder:
+                  isOptionsLoading || isBudgetLoading ? 'Memuat divisi...' : 'Pilih divisi',
+                helperText: canSwitchTarget
+                  ? 'Mengganti divisi mengosongkan budget item.'
+                  : 'Mengikuti divisi aktif Anda.',
+              }}
               requesterOrganization={{
                 ...requesterOrganization,
                 isSwitching: isSwitchingOrganization,
@@ -1809,29 +1799,6 @@ function DialogCreateFrp({
               isFormDisabled={isFormDisabled}
               budgetOptions={budgetOptions}
               isBudgetLoading={isBudgetLoading}
-              targetDepartment={{
-                options: targetDepartmentOptions,
-                value: getTargetKey(
-                  formValues.target_department_id,
-                  formValues.target_class_department_id,
-                ),
-                isLocked: !canSwitchTarget,
-                isLoading: isBudgetLoading,
-                error: fieldErrors.target_department_id || budgetScopeError,
-                onChange: handleTargetDepartmentChange,
-                label: 'Untuk Divisi',
-                placeholder:
-                  isOptionsLoading || isBudgetLoading ? 'Memuat divisi...' : 'Pilih divisi',
-                helperText: canSwitchTarget
-                  ? 'Default divisi Anda. Budget item mengikuti divisi ini; menggantinya akan mengosongkan budget item.'
-                  : 'Mengikuti divisi aktif Anda (tidak memiliki akses CROSS_BUDGET).',
-              }}
-              budgetPeriod={{
-                options: budgetPeriodOptions,
-                selected: activePeriodOption,
-                error: budgetPeriodError,
-                onChange: handleBudgetPeriodChange,
-              }}
               updateValue={updateValue}
               updateItemValue={updateItemValue}
               removeItem={removeItem}

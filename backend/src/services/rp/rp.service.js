@@ -658,14 +658,14 @@ function validateItems(bodyItems = []) {
 
     const quantity = normalizeNumber(item.quantity, 0);
     const unitPrice = normalizeNumber(item.unit_price, 0);
-    const amount = normalizeNumber(item.amount, quantity * unitPrice);
+    const amount = normalizeNumber(item.amount, unitPrice);
 
     if (quantity <= 0) {
       throw new Error(`Jumlah pada item ${index + 1} harus lebih dari 0.`);
     }
 
     if (unitPrice <= 0) {
-      throw new Error(`Harga satuan pada item ${index + 1} harus lebih dari 0.`);
+      throw new Error(`Estimasi value pada item ${index + 1} harus lebih dari 0.`);
     }
 
     if (amount <= 0) {
@@ -752,6 +752,31 @@ async function resolvePaymentCategorySnapshot(conn, paymentCategoryId) {
     payment_category_code_snapshot: category.code,
     payment_category_name_snapshot: category.name,
   };
+}
+
+// Aturan Divisi Pemroses IT <-> HCGA: pembuat IT dengan "Untuk Divisi" (target budget) HCGA
+// hanya boleh diproses IT; pembuat HCGA dengan target IT hanya boleh diproses HCGA.
+// ID mengikuti konvensi yang sudah dipakai di service ini (HCGA = 1, IT = 8).
+const PROCESS_LOCKED_DEPARTMENTS = {
+  1: 'HCGA',
+  8: 'IT',
+};
+
+function assertProcessDepartmentRule(headerSnapshot = {}, destinationSnapshot = {}) {
+  const requesterDepartmentId = Number(headerSnapshot.department_id);
+  const targetDepartmentId = Number(headerSnapshot.target_department_id);
+  const requesterName = PROCESS_LOCKED_DEPARTMENTS[requesterDepartmentId];
+  const targetName = PROCESS_LOCKED_DEPARTMENTS[targetDepartmentId];
+
+  if (!requesterName || !targetName || requesterDepartmentId === targetDepartmentId) {
+    return;
+  }
+
+  if (Number(destinationSnapshot.destination_department_id) !== requesterDepartmentId) {
+    throw new Error(
+      `Divisi pemroses hanya boleh ${requesterName} untuk RP dari ${requesterName} dengan Untuk Divisi ${targetName}.`
+    );
+  }
 }
 
 async function resolveDestinationDepartmentSnapshot(conn, destinationDepartmentId) {
@@ -892,7 +917,7 @@ async function buildRpItems(conn, bodyItems = [], context = {}) {
   for (const item of bodyItems) {
     const quantity = normalizeNumber(item.quantity, 0);
     const unitPrice = normalizeNumber(item.unit_price, 0);
-    const amount = normalizeNumber(item.amount, quantity * unitPrice);
+    const amount = normalizeNumber(item.amount, unitPrice);
 
     const budget = await getBudgetForUpdate(conn, item.budget_id);
 
@@ -1079,6 +1104,27 @@ function hasItemChange(oldItem = {}, newItem = {}) {
   return JSON.stringify(buildItemSnapshot(oldItem)) !== JSON.stringify(buildItemSnapshot(newItem));
 }
 
+function resolveCheckerDeletedItemIds(existingItems = [], deletedItemIds = []) {
+  if (deletedItemIds === undefined || deletedItemIds === null) {
+    return [];
+  }
+
+  if (!Array.isArray(deletedItemIds)) {
+    throw new Error('deleted_item_ids harus berupa array.');
+  }
+
+  const existingIds = new Set(existingItems.map((item) => String(item.id)));
+  const normalizedIds = [...new Set(deletedItemIds.map((itemId) => String(itemId ?? '').trim()))];
+
+  normalizedIds.forEach((itemId) => {
+    if (!itemId || !existingIds.has(itemId)) {
+      throw new Error('Item RP yang dihapus bukan bagian dari RP ini.');
+    }
+  });
+
+  return normalizedIds;
+}
+
 function assertCheckerItemsMatchExisting(existingItems = [], incomingItems = []) {
   if (!Array.isArray(incomingItems) || !incomingItems.length) {
     return;
@@ -1224,7 +1270,7 @@ function validateCreateFrpFromRpPayload(body = {}) {
       }
 
       if (unitPrice <= 0) {
-        throw new Error(`Unit price pada item FRP ${index + 1} harus lebih dari 0.`);
+        throw new Error(`Estimasi value pada item FRP ${index + 1} harus lebih dari 0.`);
       }
 
       return;
@@ -1346,7 +1392,8 @@ async function buildAdditionalFrpItemFromRp(conn, rp = {}, budgetDepartmentId, i
 
   const quantity = normalizeNumber(item.quantity, 0);
   const unitPrice = normalizeNumber(item.unit_price, 0);
-  const amount = quantity * unitPrice;
+  // Estimasi value = nominal item; tidak dikalikan jumlah.
+  const amount = unitPrice;
 
   if (amount <= 0) {
     throw new Error('Nominal item FRP tambahan harus lebih dari 0.');
@@ -1564,6 +1611,8 @@ async function createRp(body = {}, user = {}, req = null) {
       body.payment_category_id
     );
 
+    assertProcessDepartmentRule(headerSnapshot, destinationSnapshot);
+
     const vendorSnapshot = await resolveRpVendorSnapshot(conn, body);
     const items = await buildRpItems(conn, body.items, {
       ...headerSnapshot,
@@ -1738,6 +1787,7 @@ async function updateRp(id, body = {}, user = {}, req = null) {
     const headerSnapshot = buildHeaderSnapshotFromExistingRp(rp);
     const selectedTarget = await TargetBudget.resolveTarget(conn, 'RP', headerSnapshot, body, rp);
     Object.assign(headerSnapshot, TargetBudget.targetFields(selectedTarget));
+    assertProcessDepartmentRule(headerSnapshot, destinationSnapshot);
     const newItems = await buildRpItems(conn, body.items, {
       ...headerSnapshot,
       for_department_id: effectiveForDepartmentSnapshot.for_department_id,
@@ -2053,10 +2103,17 @@ async function destinationCheckRp(id, body = {}, user = {}, req = null) {
     }
 
     const oldItems = await rpModel.getRpItems(conn, id);
+    const deletedItemIds = resolveCheckerDeletedItemIds(oldItems, body.deleted_item_ids);
+    const deletedItems = oldItems.filter((item) => deletedItemIds.includes(String(item.id)));
+    const keptOldItems = oldItems.filter((item) => !deletedItemIds.includes(String(item.id)));
 
-    assertCheckerItemsMatchExisting(oldItems, body.items || []);
+    if (!keptOldItems.length) {
+      throw new Error('RP minimal harus memiliki 1 item.');
+    }
 
-    const checkerBodyItems = mapCheckerItems(oldItems, body.items || []);
+    assertCheckerItemsMatchExisting(keptOldItems, body.items || []);
+
+    const checkerBodyItems = mapCheckerItems(keptOldItems, body.items || []);
     validateItems(checkerBodyItems);
 
     const newItems = await buildRpItems(conn, checkerBodyItems, {
@@ -2098,7 +2155,10 @@ async function destinationCheckRp(id, body = {}, user = {}, req = null) {
 
     await releaseReservedBudgets(conn, rp, oldItems, user, 'Release old reserved budget for checked RP');
 
-    for (const oldItem of oldItems) {
+    // Item yang dihapus checker: reservasi anggarannya sudah dilepas di atas dan tidak direservasi ulang.
+    await rpModel.deleteRpItemsByIds(conn, id, deletedItems.map((item) => item.id));
+
+    for (const oldItem of keptOldItems) {
       const newItem = newItems.find((item) => String(item.rp_request_item_id) === String(oldItem.id));
 
       if (!newItem) {
@@ -2181,6 +2241,7 @@ async function destinationCheckRp(id, body = {}, user = {}, req = null) {
       },
       metadata: {
         rp_number: rp.rp_number,
+        deleted_items: deletedItems.map(buildItemSnapshot),
       },
     });
 

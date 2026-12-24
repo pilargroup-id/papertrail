@@ -364,7 +364,7 @@ function buildPrintHtml({ rpDetail, items }) {
               <th>Memo</th>
               <th>Purchase Link</th>
               <th>Qty</th>
-              <th>Unit Price</th>
+              <th>Estimasi Value</th>
               <th>Amount</th>
             </tr>
           </thead>

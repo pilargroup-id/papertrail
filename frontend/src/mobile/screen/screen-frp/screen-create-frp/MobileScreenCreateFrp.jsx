@@ -791,7 +791,8 @@ function MobileScreenCreateFrp({
         memo: item.memo.trim(),
         quantity,
         unit_price: unitPrice,
-        amount: quantity * unitPrice,
+        // Estimasi value = nominal item; tidak dikalikan jumlah.
+        amount: unitPrice,
       }
     })
 
@@ -873,7 +874,7 @@ function MobileScreenCreateFrp({
       }
 
       if (!Number.isFinite(item.unit_price) || item.unit_price < 0) {
-        nextFieldErrors[`items.${index}.unit_price`] = 'Unit price harus berupa angka valid.'
+        nextFieldErrors[`items.${index}.unit_price`] = 'Estimasi value harus berupa angka valid.'
       }
     })
 

@@ -6,10 +6,11 @@ import IconButton from '@mui/material/IconButton'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import api from '../../../services/api.js'
 import { XClose } from '../../layoute/TemplateIcons.jsx'
+import DialogConfirmDraft from '../DialogConfirmDraft.jsx'
 import DetailFields from '../details/DetailFields.jsx'
 import DetailSection from '../details/DetailSection.jsx'
 import TabsItemsCreate from './tabs-create-rp/TabsItemsCreate.jsx'
@@ -27,6 +28,7 @@ const editInitialFormValues = () => ({
   destination_department_id: '',
   pic_name: '',
   items: [],
+  deleted_item_ids: [],
   notes: '',
 })
 
@@ -153,18 +155,13 @@ function getAuthUser(response) {
 }
 
 function getRpFromResponse(response) {
-  const candidates = [
-    response?.data?.data,
-    response?.data,
-    response,
-  ]
+  const candidates = [response?.data?.data, response?.data, response]
 
-  return candidates.find(
-    (candidate) =>
-      candidate &&
-      typeof candidate === 'object' &&
-      !Array.isArray(candidate),
-  ) ?? null
+  return (
+    candidates.find(
+      (candidate) => candidate && typeof candidate === 'object' && !Array.isArray(candidate),
+    ) ?? null
+  )
 }
 
 function formatDateInputValue(value) {
@@ -190,13 +187,7 @@ function formatIntegerInputValue(value, fallback = '1') {
 }
 
 function getRpItems(rp) {
-  const candidates = [
-    rp?.items,
-    rp?.rp_items,
-    rp?.rpItems,
-    rp?.request_items,
-    rp?.requestItems,
-  ]
+  const candidates = [rp?.items, rp?.rp_items, rp?.rpItems, rp?.request_items, rp?.requestItems]
 
   return candidates.find((items) => Array.isArray(items)) ?? []
 }
@@ -241,6 +232,7 @@ function mapRpToFormValues(rp) {
     ),
     pic_name: getFirstValue(rp, ['pic_name', 'picName'], ''),
     items: mapRpItemsToFormItems(getRpItems(rp)),
+    deleted_item_ids: [],
     // Notes check diisi oleh checker, bukan disalin dari notes RP.
     notes: '',
   }
@@ -322,7 +314,8 @@ function getRpRequesterInfo(rp = {}, fallbackUser = {}) {
   )
 
   return {
-    company: [companyCode, companyName].filter(Boolean).join(' - ') || fallbackRequesterInfo.company,
+    company:
+      [companyCode, companyName].filter(Boolean).join(' - ') || fallbackRequesterInfo.company,
     division:
       [departmentCode, departmentName].filter(Boolean).join(' - ') ||
       fallbackRequesterInfo.division,
@@ -376,6 +369,9 @@ function DialogCheckDataRp({
   const [requesterInfo, setRequesterInfo] = useState(initialRequesterInfo)
   const [isOptionsLoading, setIsOptionsLoading] = useState(false)
   const [optionsError, setOptionsError] = useState('')
+  const [isCloseConfirmOpen, setIsCloseConfirmOpen] = useState(false)
+  // Snapshot form setelah data RP dimuat; dipakai untuk mendeteksi perubahan saat dialog ditutup.
+  const baselineFormValuesRef = useRef(null)
   const isFormDisabled = isSubmitting || isOptionsLoading || Boolean(optionsError)
 
   const resetDialogState = () => {
@@ -389,6 +385,30 @@ function DialogCheckDataRp({
     setRequesterInfo(initialRequesterInfo)
     setIsOptionsLoading(false)
     setOptionsError('')
+    setIsCloseConfirmOpen(false)
+    baselineFormValuesRef.current = null
+  }
+
+  const hasUnsavedChanges = () =>
+    baselineFormValuesRef.current !== null &&
+    JSON.stringify(formValues) !== baselineFormValuesRef.current
+
+  const requestClose = () => {
+    if (isSubmitting) {
+      return
+    }
+
+    if (!hasUnsavedChanges()) {
+      onClose?.()
+      return
+    }
+
+    setIsCloseConfirmOpen(true)
+  }
+
+  const handleDiscardAndClose = () => {
+    setIsCloseConfirmOpen(false)
+    onClose?.()
   }
 
   const updateValue = (fieldName, value) => {
@@ -435,6 +455,30 @@ function DialogCheckDataRp({
         items: '',
       }
     })
+  }
+
+  const removeItem = (index) => {
+    setFormValues((currentValues) => {
+      if (currentValues.items.length <= 1) {
+        return currentValues
+      }
+
+      const removedItemId = currentValues.items[index]?.rp_request_item_id
+
+      return {
+        ...currentValues,
+        items: currentValues.items.filter((_, itemIndex) => itemIndex !== index),
+        deleted_item_ids:
+          removedItemId === undefined || removedItemId === null || removedItemId === ''
+            ? currentValues.deleted_item_ids
+            : [...currentValues.deleted_item_ids, removedItemId],
+      }
+    })
+
+    // Error per item memakai index, jadi bersihkan agar tidak bergeser ke item lain.
+    setFieldErrors((currentErrors) =>
+      Object.fromEntries(Object.entries(currentErrors).filter(([key]) => !key.startsWith('items'))),
+    )
   }
 
   useEffect(() => {
@@ -505,9 +549,7 @@ function DialogCheckDataRp({
         const nextPaymentCategoryOptions = ensureOption(
           mapPaymentCategoryOptions(getRowsFromResponse(paymentCategoriesResponse)),
           nextFormValues.payment_category_id,
-          [
-            getFirstValue(rpDetail, ['payment_category_name_snapshot'], ''),
-          ]
+          [getFirstValue(rpDetail, ['payment_category_name_snapshot'], '')]
             .filter(Boolean)
             .join(' - '),
         )
@@ -527,13 +569,16 @@ function DialogCheckDataRp({
           getRpItems(rpDetail),
         )
 
-        setRequesterInfo(nextRequesterInfo)
-        setFormValues({
+        const loadedFormValues = {
           ...nextFormValues,
           department_id: nextFormValues.department_id || nextRequesterInfo.department_id || '',
           class_department_id:
             nextFormValues.class_department_id || nextRequesterInfo.class_department_id || '',
-        })
+        }
+
+        setRequesterInfo(nextRequesterInfo)
+        setFormValues(loadedFormValues)
+        baselineFormValuesRef.current = JSON.stringify(loadedFormValues)
         setPaymentCategoryOptions(nextPaymentCategoryOptions)
         setDestinationDepartmentOptions(nextDestinationDepartmentOptions)
         setBudgetOptions(nextBudgetOptions)
@@ -578,7 +623,8 @@ function DialogCheckDataRp({
         purchase_link: item.purchase_link.trim(),
         quantity,
         unit_price: unitPrice,
-        amount: quantity * unitPrice,
+        // Estimasi value = nominal item; tidak dikalikan jumlah.
+        amount: unitPrice,
       }
     })
 
@@ -633,10 +679,13 @@ function DialogCheckDataRp({
       const response = await api.rp.destinationCheck(rpId, {
         // Pertahankan vendor master bila nama tidak diubah; jika diubah, simpan sebagai vendor manual.
         vendor_id:
-          vendorName === formValues.original_vendor_name.trim() ? formValues.vendor_id || null : null,
+          vendorName === formValues.original_vendor_name.trim()
+            ? formValues.vendor_id || null
+            : null,
         vendor_name: vendorName,
         description: formValues.description.trim(),
         items: normalizedItems,
+        deleted_item_ids: formValues.deleted_item_ids,
         notes: formValues.notes.trim() || 'Checked by destination checker',
       })
 
@@ -654,231 +703,262 @@ function DialogCheckDataRp({
   }
 
   const totalAmount = formValues.items.reduce((total, item) => {
-    const quantity = Number(item.quantity)
     const unitPrice = Number(item.unit_price)
 
-    return (
-      total +
-      (Number.isFinite(quantity) ? quantity : 0) * (Number.isFinite(unitPrice) ? unitPrice : 0)
-    )
+    return total + (Number.isFinite(unitPrice) ? unitPrice : 0)
   }, 0)
 
   return (
-    <Drawer
-      anchor="right"
-      open={isOpen}
-      onClose={(_, reason) => {
-        if (!isSubmitting && reason === 'escapeKeyDown') {
-          onClose?.()
-        }
-      }}
-      slotProps={{
-        paper: {
-          'aria-labelledby': 'dialog-check-data-rp-title',
-          sx: {
-            width: { xs: '100%', sm: 640, md: 960, lg: 1180 },
-            maxWidth: '100%',
+    <>
+      <Drawer
+        anchor="right"
+        open={isOpen}
+        onClose={requestClose}
+        slotProps={{
+          paper: {
+            'aria-labelledby': 'dialog-check-data-rp-title',
+            sx: {
+              width: { xs: '100%', sm: 640, md: 960, lg: 1180 },
+              maxWidth: '100%',
+            },
           },
-        },
-        transition: { onExited: resetDialogState },
-      }}
-    >
-      <Box
-        component="form"
-        noValidate
-        onSubmit={handleSubmit}
-        sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}
+          transition: { onExited: resetDialogState },
+        }}
       >
-        <Stack
-          direction="row"
+        <Box
+          component="form"
+          noValidate
+          onSubmit={handleSubmit}
           sx={{
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexShrink: 0,
-            gap: 2,
-            px: { xs: 2, sm: 3 },
-            py: 2,
-            bgcolor: '#344968',
-            color: '#fff',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.16)',
+            display: 'flex',
+            flexDirection: 'column',
+            height: '100%',
+            minHeight: 0,
           }}
         >
-          <Box sx={{ minWidth: 0 }}>
-            <Typography
-              variant="overline"
-              sx={{
-                display: 'block',
-                lineHeight: 1.6,
-                letterSpacing: 0.5,
-                color: 'rgba(255, 255, 255, 0.72)',
-              }}
-            >
-              {eyebrow}
-            </Typography>
-            <Typography
-              component="h2"
-              variant="h6"
-              id="dialog-check-data-rp-title"
-              sx={{ fontWeight: 700, lineHeight: 1.3, color: '#fff', overflowWrap: 'anywhere' }}
-            >
-              {title}
-            </Typography>
-          </Box>
-
-          <IconButton
-            aria-label="Tutup dialog"
-            onClick={() => onClose?.()}
-            disabled={isSubmitting}
-            sx={{
-              flexShrink: 0,
-              width: 36,
-              height: 36,
-              borderRadius: '5px',
-              color: '#fff',
-              '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.08)' },
-              '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.4)' },
-            }}
-          >
-            <XClose size={20} />
-          </IconButton>
-        </Stack>
-
-        <Box
-          aria-busy={isOptionsLoading}
-          sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: { xs: 2, sm: 3 }, py: 3 }}
-        >
-          {optionsError ? (
-            <Alert severity="error" sx={{ mb: 3 }}>
-              {optionsError}
-            </Alert>
-          ) : null}
-
-          <Box sx={{ mb: 4 }}>
-            <DetailSection title="Requester Information">
-              <DetailFields
-                fields={[
-                  { label: 'Company', value: requesterInfo.company },
-                  { label: 'Division', value: requesterInfo.division },
-                  { label: 'Request By', value: requesterInfo.request_by },
-                ]}
-              />
-            </DetailSection>
-          </Box>
-
-          <TabsVendorCreate
-            formValues={formValues}
-            fieldErrors={fieldErrors}
-            isOptionsLoading={isOptionsLoading}
-            isFormDisabled={isFormDisabled}
-            paymentCategoryOptions={paymentCategoryOptions}
-            destinationDepartmentOptions={destinationDepartmentOptions}
-            isProcessReadOnly
-            updateValue={updateValue}
-          />
-
-          <TabsItemsCreate
-            formValues={formValues}
-            fieldErrors={fieldErrors}
-            isOptionsLoading={isOptionsLoading}
-            isFormDisabled={isFormDisabled}
-            budgetOptions={budgetOptions}
-            updateItemValue={updateItemValue}
-            isBudgetReadOnly
-            canManageItems={false}
-          />
-
-          <Box component="section" sx={{ mt: 3 }}>
-            <TextField
-              fullWidth
-              size="small"
-              multiline
-              minRows={3}
-              label="Notes (opsional)"
-              placeholder="Checked by destination checker"
-              value={formValues.notes}
-              disabled={isFormDisabled}
-              error={Boolean(fieldErrors.notes)}
-              helperText={fieldErrors.notes}
-              onChange={(event) => updateValue('notes', event.target.value)}
-              slotProps={{ htmlInput: { maxLength: 1000 } }}
-            />
-          </Box>
-        </Box>
-
-        <Box sx={{ flexShrink: 0, borderTop: '1px solid', borderColor: 'divider' }}>
-          {submitError ? (
-            <Alert severity="error" sx={{ mx: { xs: 2, sm: 3 }, mt: 2 }}>
-              {submitError}
-            </Alert>
-          ) : null}
-
           <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={{ xs: 1, sm: 2 }}
+            direction="row"
             sx={{
-              alignItems: { xs: 'stretch', sm: 'center' },
+              alignItems: 'center',
               justifyContent: 'space-between',
+              flexShrink: 0,
+              gap: 2,
               px: { xs: 2, sm: 3 },
               py: 2,
+              bgcolor: '#344968',
+              color: '#fff',
+              borderBottom: '1px solid rgba(255, 255, 255, 0.16)',
             }}
           >
-            <Box aria-live="polite">
-              <Typography variant="caption" color="text.secondary" display="block">
-                Total RP (IDR)
+            <Box sx={{ minWidth: 0 }}>
+              <Typography
+                variant="overline"
+                sx={{
+                  display: 'block',
+                  lineHeight: 1.6,
+                  letterSpacing: 0.5,
+                  color: 'rgba(255, 255, 255, 0.72)',
+                }}
+              >
+                {eyebrow}
               </Typography>
-              <Typography component="p" variant="subtitle1" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
-                {formatRupiah(totalAmount)}
+              <Typography
+                component="h2"
+                variant="h6"
+                id="dialog-check-data-rp-title"
+                sx={{
+                  fontWeight: 700,
+                  lineHeight: 1.3,
+                  color: '#fff',
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                {title}
               </Typography>
             </Box>
 
-            <Stack
-              direction="row"
-              spacing={1.5}
+            <IconButton
+              aria-label="Tutup dialog"
+              onClick={requestClose}
+              disabled={isSubmitting}
               sx={{
-                '& .MuiButton-root': {
-                  minHeight: 44,
-                  px: 2.25,
-                  borderRadius: '8px',
-                  textTransform: 'none',
-                  fontWeight: 600,
-                  flex: { xs: 1, sm: 'initial' },
-                },
+                flexShrink: 0,
+                width: 36,
+                height: 36,
+                borderRadius: '5px',
+                color: '#fff',
+                '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.08)' },
+                '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.4)' },
               }}
             >
-              {onReject ? (
-                <Button
-                  type="button"
-                  variant="outlined"
-                  color="error"
-                  disabled={isSubmitting}
-                  onClick={() => onReject(rp)}
-                >
-                  Reject
-                </Button>
-              ) : null}
+              <XClose size={20} />
+            </IconButton>
+          </Stack>
 
-              <Button
-                type="submit"
-                variant="contained"
+          <Box
+            aria-busy={isOptionsLoading}
+            sx={{
+              flex: 1,
+              minHeight: 0,
+              overflowY: 'auto',
+              px: { xs: 2, sm: 3 },
+              py: 3,
+            }}
+          >
+            {optionsError ? (
+              <Alert severity="error" sx={{ mb: 3 }}>
+                {optionsError}
+              </Alert>
+            ) : null}
+
+            <Box sx={{ mb: 4 }}>
+              <DetailSection title="Requester Information">
+                <DetailFields
+                  fields={[
+                    { label: 'Company', value: requesterInfo.company },
+                    { label: 'Division', value: requesterInfo.division },
+                    { label: 'Request By', value: requesterInfo.request_by },
+                  ]}
+                />
+              </DetailSection>
+            </Box>
+
+            <TabsVendorCreate
+              formValues={formValues}
+              fieldErrors={fieldErrors}
+              isOptionsLoading={isOptionsLoading}
+              isFormDisabled={isFormDisabled}
+              paymentCategoryOptions={paymentCategoryOptions}
+              destinationDepartmentOptions={destinationDepartmentOptions}
+              isProcessReadOnly
+              updateValue={updateValue}
+            />
+
+            <TabsItemsCreate
+              formValues={formValues}
+              fieldErrors={fieldErrors}
+              isOptionsLoading={isOptionsLoading}
+              isFormDisabled={isFormDisabled}
+              budgetOptions={budgetOptions}
+              updateItemValue={updateItemValue}
+              removeItem={removeItem}
+              isBudgetReadOnly
+              canManageItems={false}
+              canRemoveItems
+            />
+
+            <Box component="section" sx={{ mt: 3 }}>
+              <TextField
+                fullWidth
+                size="small"
+                multiline
+                minRows={3}
+                label="Notes (opsional)"
+                placeholder="Checked by destination checker"
+                value={formValues.notes}
                 disabled={isFormDisabled}
+                error={Boolean(fieldErrors.notes)}
+                helperText={fieldErrors.notes}
+                onChange={(event) => updateValue('notes', event.target.value)}
+                slotProps={{ htmlInput: { maxLength: 1000 } }}
+              />
+            </Box>
+          </Box>
+
+          <Box
+            sx={{
+              flexShrink: 0,
+              borderTop: '1px solid',
+              borderColor: 'divider',
+            }}
+          >
+            {submitError ? (
+              <Alert severity="error" sx={{ mx: { xs: 2, sm: 3 }, mt: 2 }}>
+                {submitError}
+              </Alert>
+            ) : null}
+
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={{ xs: 1, sm: 2 }}
+              sx={{
+                alignItems: { xs: 'stretch', sm: 'center' },
+                justifyContent: 'space-between',
+                px: { xs: 2, sm: 3 },
+                py: 2,
+              }}
+            >
+              <Box aria-live="polite">
+                <Typography variant="caption" color="text.secondary" display="block">
+                  Total RP (IDR)
+                </Typography>
+                <Typography
+                  component="p"
+                  variant="subtitle1"
+                  sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}
+                >
+                  {formatRupiah(totalAmount)}
+                </Typography>
+              </Box>
+
+              <Stack
+                direction="row"
+                spacing={1.5}
                 sx={{
-                  minWidth: { xs: 0, sm: 140 },
-                  bgcolor: 'var(--accent-teal, #2a9d8f)',
-                  boxShadow: '0 10px 22px rgba(42, 157, 143, 0.26)',
-                  '&:hover': {
-                    bgcolor: 'var(--accent-teal-dark, #21867a)',
-                    boxShadow: '0 14px 28px rgba(42, 157, 143, 0.32)',
+                  '& .MuiButton-root': {
+                    minHeight: 44,
+                    px: 2.25,
+                    borderRadius: '8px',
+                    textTransform: 'none',
+                    fontWeight: 600,
+                    flex: { xs: 1, sm: 'initial' },
                   },
-                  '&.Mui-disabled': { boxShadow: 'none' },
                 }}
               >
-                {isSubmitting ? 'Checking...' : isOptionsLoading ? 'Loading...' : 'Check Data'}
-              </Button>
+                {onReject ? (
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    color="error"
+                    disabled={isSubmitting}
+                    onClick={() => onReject(rp)}
+                  >
+                    Reject
+                  </Button>
+                ) : null}
+
+                <Button
+                  type="submit"
+                  variant="contained"
+                  disabled={isFormDisabled}
+                  sx={{
+                    minWidth: { xs: 0, sm: 140 },
+                    bgcolor: 'var(--accent-teal, #2a9d8f)',
+                    boxShadow: '0 10px 22px rgba(42, 157, 143, 0.26)',
+                    '&:hover': {
+                      bgcolor: 'var(--accent-teal-dark, #21867a)',
+                      boxShadow: '0 14px 28px rgba(42, 157, 143, 0.32)',
+                    },
+                    '&.Mui-disabled': { boxShadow: 'none' },
+                  }}
+                >
+                  {isSubmitting ? 'Checking...' : isOptionsLoading ? 'Loading...' : 'Check Data'}
+                </Button>
+              </Stack>
             </Stack>
-          </Stack>
+          </Box>
         </Box>
-      </Box>
-    </Drawer>
+      </Drawer>
+
+      <DialogConfirmDraft
+        open={isCloseConfirmOpen}
+        title="Tutup tanpa menyimpan?"
+        message="Perubahan pada Check Data RP ini belum disimpan dan akan hilang jika dialog ditutup."
+        discardLabel="Tutup Tanpa Simpan"
+        onDiscard={handleDiscardAndClose}
+        onCancel={() => setIsCloseConfirmOpen(false)}
+      />
+    </>
   )
 }
 

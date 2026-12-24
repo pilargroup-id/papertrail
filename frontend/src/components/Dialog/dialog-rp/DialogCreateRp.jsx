@@ -41,6 +41,11 @@ import {
   selectCompany,
   selectDepartment,
 } from '../../../services/organizationContext.js'
+import {
+  applyProcessRestriction,
+  getDestinationOptionsForProcess,
+  getRequiredProcessKey,
+} from '../../../services/rpProcessRule.js'
 import { XClose } from '../../layoute/TemplateIcons.jsx'
 import DialogConfirmDraft from '../DialogConfirmDraft.jsx'
 import DraftRestoredBanner from '../DraftRestoredBanner.jsx'
@@ -123,6 +128,8 @@ const initialRequesterInfo = {
   request_by: '',
   department_id: '',
   class_department_id: '',
+  department_code: '',
+  department_name: '',
   // Dari target-options (aturan CROSS_BUDGET): boleh memilih "Untuk Divisi" selain divisi auth.
   can_switch_target: false,
 }
@@ -185,6 +192,8 @@ function mapDestinationDepartmentOptions(departments) {
     return {
       value: id,
       label,
+      code,
+      name,
     }
   })
 }
@@ -277,6 +286,30 @@ function keepValidBudgetSelections(values, budgetOptions) {
   }
 }
 
+// Divisi Pemroses yang diwajibkan aturan IT <-> HCGA (lihat services/rpProcessRule.js).
+function getFormRequiredProcessKey(requesterInfo, values, targetOptions) {
+  const targetKey = getFormTargetKey(values)
+
+  if (!targetKey) {
+    return ''
+  }
+
+  const targetOption = targetOptions.find((option) => option.value === targetKey)
+
+  return getRequiredProcessKey(
+    {
+      id: requesterInfo?.department_id,
+      code: requesterInfo?.department_code,
+      name: requesterInfo?.department_name,
+    },
+    {
+      id: targetOption?.departmentId ?? values.target_department_id,
+      code: targetOption?.departmentCode,
+      name: targetOption?.departmentName,
+    },
+  )
+}
+
 function getAuthUser(response) {
   return response?.data?.data ?? response?.data ?? response ?? {}
 }
@@ -323,6 +356,8 @@ function getUserRequesterInfo(user = {}) {
     request_by: user.name ?? user.full_name ?? user.username ?? '',
     department_id: departmentId,
     class_department_id: classDepartmentId,
+    department_code: departmentCode ?? '',
+    department_name: departmentName ?? '',
   }
 }
 
@@ -590,11 +625,19 @@ function DialogCreateRp({
       return
     }
 
-    setFormValues((currentValues) => ({
-      ...currentValues,
-      ...getTargetFormValues(option),
-      items: currentValues.items.map((item) => ({ ...item, budget_id: '' })),
-    }))
+    setFormValues((currentValues) => {
+      const nextValues = {
+        ...currentValues,
+        ...getTargetFormValues(option),
+        items: currentValues.items.map((item) => ({ ...item, budget_id: '' })),
+      }
+
+      return applyProcessRestriction(
+        nextValues,
+        getFormRequiredProcessKey(requesterInfo, nextValues, targetDepartmentOptions),
+        destinationDepartmentOptions,
+      )
+    })
     setFieldErrors((currentErrors) =>
       Object.fromEntries(
         Object.entries(currentErrors).filter(
@@ -776,7 +819,7 @@ function DialogCreateRp({
         }
 
         // Budget dari draf/duplikat yang tidak sesuai target RP saat ini dikosongkan.
-        const nextFormValues = keepValidBudgetSelections(initialFormValues, nextBudgetOptions)
+        let nextFormValues = keepValidBudgetSelections(initialFormValues, nextBudgetOptions)
 
         let nextPaymentCategoryOptions = mapPaymentCategoryOptions(
           getRowsFromResponse(paymentCategoriesResponse),
@@ -807,6 +850,13 @@ function DialogCreateRp({
               .join(' - '),
           )
         }
+
+        // Aturan IT <-> HCGA: Divisi Pemroses dari draf/duplikat ikut dikoreksi.
+        nextFormValues = applyProcessRestriction(
+          nextFormValues,
+          getFormRequiredProcessKey(nextRequesterInfo, nextFormValues, targetResult.options),
+          nextDestinationDepartmentOptions,
+        )
 
         draftUserIdRef.current = draftUserId
         carryOverFormValuesRef.current = null
@@ -865,6 +915,15 @@ function DialogCreateRp({
   const yearBudgetOptions = getBudgetOptionsForDate(budgetOptions, formValues.date_required)
   const budgetOptionsError = isBudgetScopeLoaded ? budgetState.error : ''
   const isBudgetOptionsLoading = Boolean(budgetScopeKey) && !isBudgetScopeLoaded
+  const requiredProcessKey = getFormRequiredProcessKey(
+    requesterInfo,
+    formValues,
+    targetDepartmentOptions,
+  )
+  const visibleDestinationDepartmentOptions = getDestinationOptionsForProcess(
+    destinationDepartmentOptions,
+    requiredProcessKey,
+  )
 
   // Muat ulang dropdown budget saat scope berubah (mis. user mengganti Target Department).
   useEffect(() => {
@@ -909,7 +968,8 @@ function DialogCreateRp({
         purchase_link: item.purchase_link.trim(),
         quantity,
         unit_price: unitPrice,
-        amount: quantity * unitPrice,
+        // Estimasi value = nominal item; tidak dikalikan jumlah.
+        amount: unitPrice,
       }
     })
 
@@ -935,6 +995,11 @@ function DialogCreateRp({
 
     if (!formValues.destination_department_id) {
       nextFieldErrors.destination_department_id = 'Divisi pemroses wajib dipilih.'
+    } else if (
+      requiredProcessKey &&
+      !hasOptionValue(visibleDestinationDepartmentOptions, formValues.destination_department_id)
+    ) {
+      nextFieldErrors.destination_department_id = `Divisi pemroses hanya boleh ${requiredProcessKey}.`
     }
 
     if (!getFormTargetKey(formValues)) {
@@ -1022,10 +1087,9 @@ function DialogCreateRp({
       ? `Anggaran aktif ${formatPeriod(rpPeriod)} tidak ditemukan untuk divisi ini.`
       : 'Anggaran aktif tidak ditemukan untuk divisi ini.'
   const totalAmount = formValues.items.reduce((total, item) => {
-    const quantity = Number(item.quantity)
     const unitPrice = Number(item.unit_price)
 
-    return total + (Number.isFinite(quantity) ? quantity : 0) * (Number.isFinite(unitPrice) ? unitPrice : 0)
+    return total + (Number.isFinite(unitPrice) ? unitPrice : 0)
   }, 0)
 
   return (
@@ -1117,7 +1181,12 @@ function DialogCreateRp({
               isOptionsLoading={isOptionsLoading}
               isFormDisabled={isFormDisabled}
               paymentCategoryOptions={paymentCategoryOptions}
-              destinationDepartmentOptions={destinationDepartmentOptions}
+              destinationDepartmentOptions={visibleDestinationDepartmentOptions}
+              destinationHelperText={
+                requiredProcessKey
+                  ? `Hanya ${requiredProcessKey} untuk divisi ini.`
+                  : ''
+              }
               requesterOrganization={{
                 ...requesterOrganization,
                 isSwitching: isSwitchingOrganization,
@@ -1146,16 +1215,6 @@ function DialogCreateRp({
                       )
                   : undefined,
               }}
-              updateValue={updateValue}
-            />
-
-            <TabsItemsCreate
-              formValues={formValues}
-              fieldErrors={fieldErrors}
-              isOptionsLoading={isOptionsLoading || isBudgetOptionsLoading}
-              isFormDisabled={isFormDisabled}
-              budgetOptions={yearBudgetOptions}
-              budgetNoOptionsText={budgetNoOptionsText}
               // "Untuk Divisi" (pemilik budget) selalu tampil; default divisi sendiri.
               // Tanpa aturan CROSS_BUDGET field dikunci (disabled) ke divisi auth.
               targetDepartment={{
@@ -1168,9 +1227,19 @@ function DialogCreateRp({
                 label: 'Untuk Divisi',
                 placeholder: isOptionsLoading ? 'Memuat divisi...' : 'Pilih divisi',
                 helperText: requesterInfo.can_switch_target
-                  ? 'Default divisi Anda. Anggaran item mengikuti divisi ini; menggantinya akan mengosongkan anggaran item.'
-                  : 'Mengikuti divisi aktif Anda (tidak memiliki akses CROSS_BUDGET).',
+                  ? 'Mengganti divisi mengosongkan anggaran item.'
+                  : 'Mengikuti divisi aktif Anda.',
               }}
+              updateValue={updateValue}
+            />
+
+            <TabsItemsCreate
+              formValues={formValues}
+              fieldErrors={fieldErrors}
+              isOptionsLoading={isOptionsLoading || isBudgetOptionsLoading}
+              isFormDisabled={isFormDisabled}
+              budgetOptions={yearBudgetOptions}
+              budgetNoOptionsText={budgetNoOptionsText}
               updateItemValue={updateItemValue}
               removeItem={removeItem}
               addItem={addItem}
