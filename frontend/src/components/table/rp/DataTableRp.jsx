@@ -22,7 +22,9 @@ import {
   canCurrentUserEditRp,
   canCurrentUserRejectFrp,
   canCurrentUserRevertFrp,
-  getRpFrpConversionStatus,
+  getApprovedRpStatusLabel,
+  getApprovedRpStatusVariant,
+  getRpFrpNumberDisplay,
 } from './rp-button-access.js'
 
 const AUTO_FIT_BASE_COLUMN_COUNT = 5
@@ -115,7 +117,7 @@ function getFrpStatusLabel(rp) {
   }
 
   if (status === 'APPROVED') {
-    return getRpFrpConversionStatus(rp) === 'CREATED' ? 'FRP Created' : 'Approved'
+    return getApprovedRpStatusLabel(rp)
   }
 
   if (FRP_STATUS_LABEL_OVERRIDES[status]) {
@@ -142,7 +144,7 @@ function getFrpStatusVariant(rp) {
 
   switch (status) {
     case 'APPROVED':
-      return getRpFrpConversionStatus(rp) === 'CREATED' ? 'active' : 'default'
+      return getApprovedRpStatusVariant(rp)
     case 'REJECTED':
       return 'inactive'
     case 'VOIDED':
@@ -312,7 +314,7 @@ const columnsDataTableRp = [{
   {
     key: 'frpNumber',
     header: 'FRP Number',
-    accessor: (rp) => rp?.converted_frp_number || '-',
+    accessor: (rp) => getRpFrpNumberDisplay(rp) || '-',
     nowrap: true,
     sortAccessor: (rp) => rp?.converted_frp_number ?? '',
     minWidth: 160,

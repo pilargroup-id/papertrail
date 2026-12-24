@@ -4,6 +4,7 @@ import {
   isCrossDepartmentDocument,
   isItStaffUser,
   isManagerUser,
+  isRpDirectToFrpDestination,
 } from '../frp/frp-button-access.js'
 
 function getFirstValue(source, keys, fallback = '') {
@@ -180,6 +181,62 @@ export function getRpFrpConversionStatus(rp) {
     .toUpperCase()
 }
 
+export const RP_FRP_STAGE = {
+  NOT_CREATED: 'NOT_CREATED',
+  WAITING_PRODUCT_APPROVAL: 'WAITING_PRODUCT_APPROVAL',
+  CREATED: 'CREATED',
+}
+
+// RP yang sudah dikonversi baru dianggap "jadi FRP" setelah FRP-nya di-approve
+// Ass. Manager / Manager Product. Selama FRP masih PENDING, RP menunggu approval Product.
+export function getRpFrpStage(rp) {
+  if (getRpFrpConversionStatus(rp) !== 'CREATED') {
+    return RP_FRP_STAGE.NOT_CREATED
+  }
+
+  const frpStatus = String(getFirstValue(rp, ['converted_frp_status', 'convertedFrpStatus'], ''))
+    .trim()
+    .toUpperCase()
+
+  return frpStatus === 'APPROVED' ? RP_FRP_STAGE.CREATED : RP_FRP_STAGE.WAITING_PRODUCT_APPROVAL
+}
+
+// Label status RP berstatus APPROVED, mengikuti tahap konversi FRP.
+export function getApprovedRpStatusLabel(rp) {
+  switch (getRpFrpStage(rp)) {
+    case RP_FRP_STAGE.CREATED:
+      return 'FRP Created'
+    case RP_FRP_STAGE.WAITING_PRODUCT_APPROVAL:
+      return 'Waiting Product Mgr'
+    default:
+      return 'Approved'
+  }
+}
+
+export function getApprovedRpStatusVariant(rp) {
+  switch (getRpFrpStage(rp)) {
+    case RP_FRP_STAGE.CREATED:
+      return 'active'
+    case RP_FRP_STAGE.WAITING_PRODUCT_APPROVAL:
+      return 'pending'
+    default:
+      return 'default'
+  }
+}
+
+// Nomor FRP hasil konversi; diberi keterangan selama FRP belum di-approve Product.
+export function getRpFrpNumberDisplay(rp) {
+  const frpNumber = getFirstValue(rp, ['converted_frp_number', 'convertedFrpNumber'], '')
+
+  if (!frpNumber) {
+    return ''
+  }
+
+  return getRpFrpStage(rp) === RP_FRP_STAGE.WAITING_PRODUCT_APPROVAL
+    ? `${frpNumber} (menunggu approval Manager Product)`
+    : frpNumber
+}
+
 function canDestinationManagerApprove(rp, currentUser) {
   const companyId = getFirstValue(rp, ['company_id', 'companyId'], '')
   const destinationDepartmentId = getFirstValue(rp, ['destination_department_id', 'destinationDepartmentId'], '')
@@ -286,6 +343,12 @@ export function canCurrentUserRevertRp(rp, currentUser) {
 
   if (status === 'PENDING_DESTINATION_CHECKER') {
     return canRequesterManagerApprove(rp, currentUser)
+  }
+
+  // RP divisi pemroses Product yang langsung APPROVED oleh manager pemohon: revert oleh
+  // manager pemohon. Backend menentukan tahap tujuan dari log approval.
+  if (status === 'APPROVED' && isRpDirectToFrpDestination(rp)) {
+    return canRequesterManagerApprove(rp, currentUser) || canDestinationManagerApprove(rp, currentUser)
   }
 
   if (status === 'PENDING_DESTINATION_MANAGER' || status === 'APPROVED') {

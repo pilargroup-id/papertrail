@@ -34,7 +34,15 @@ function isProductAssistantManager(user = {}) {
   return isAssistantManagerOrManager(user) && isProductDepartmentMember(user);
 }
 
+// RP dengan divisi pemroses Product: setelah manager divisi pemohon approve, RP langsung
+// APPROVED (lewati Destination Checker & Destination Manager) dan masuk ke Convert RP ke FRP.
+// FRP hasilnya tetap di-approve oleh Ass. Manager / Manager Product.
+function isRpDirectToFrpDestination(destinationDepartmentId) {
+  return Number(destinationDepartmentId) === PRODUCT_DEPARTMENT_ID;
+}
+
 module.exports = {
   PRODUCT_DEPARTMENT_ID,
   isProductAssistantManager,
+  isRpDirectToFrpDestination,
 };

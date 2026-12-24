@@ -1,5 +1,5 @@
 import { formatExportDate, formatExportDateTime } from '../../../services/exportXlsx.js'
-import { getRpFrpConversionStatus } from './rp-button-access.js'
+import { getApprovedRpStatusLabel, getRpFrpNumberDisplay } from './rp-button-access.js'
 
 const RP_STATUS_LABELS = {
   PENDING_REQUESTER_MANAGER: 'Pending Requester Manager',
@@ -23,7 +23,7 @@ function formatRpStatus(rp) {
   }
 
   if (status === 'APPROVED') {
-    return getRpFrpConversionStatus(rp) === 'CREATED' ? 'FRP Created' : 'Approved'
+    return getApprovedRpStatusLabel(rp)
   }
 
   return (
@@ -42,7 +42,7 @@ function joinParts(...parts) {
 
 export const rpExportColumns = [
   { key: 'rp_number', header: 'RP Number', width: 22 },
-  { key: 'converted_frp_number', header: 'FRP Number', width: 22 },
+  { key: 'converted_frp_number', header: 'FRP Number', value: (rp) => getRpFrpNumberDisplay(rp), width: 40 },
   { key: 'status', header: 'Status', value: formatRpStatus, width: 26 },
   { key: 'company_name_snapshot', header: 'Company', width: 28 },
   {

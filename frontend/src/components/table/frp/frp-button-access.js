@@ -111,6 +111,12 @@ function isFrpPendingStatus(frp) {
 
 const PRODUCT_DEPARTMENT_ID = 13
 
+// Sama dengan isRpDirectToFrpDestination di backend/src/utils/productApprover.util.js:
+// RP dengan divisi pemroses Product langsung APPROVED setelah manager divisi pemohon approve.
+export function isRpDirectToFrpDestination(rp) {
+  return Number(rp?.destination_department_id ?? rp?.destinationDepartmentId) === PRODUCT_DEPARTMENT_ID
+}
+
 // FRP hasil konversi RP oleh General Procurement.
 export function isRpSourcedFrp(frp) {
   return String(getFirstValue(frp, ['source_module', 'sourceModule'], '')).trim().toUpperCase() === 'RP'

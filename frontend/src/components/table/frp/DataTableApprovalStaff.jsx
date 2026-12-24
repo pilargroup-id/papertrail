@@ -8,7 +8,8 @@ import createMobileCardRp from '../../../mobile/card/MobileCardRp.jsx'
 import {
   canCurrentUserCreateFrpFromRp,
   canCurrentUserVoidRpFromRp,
-  getRpFrpConversionStatus,
+  getApprovedRpStatusLabel,
+  getApprovedRpStatusVariant,
   isGeneralProcurementUser,
 } from '../rp/rp-button-access.js'
 
@@ -62,7 +63,7 @@ function getFrpStatusLabel(rp) {
   }
 
   if (status === 'APPROVED') {
-    return getRpFrpConversionStatus(rp) === 'CREATED' ? 'Create FRP' : 'Approved'
+    return getApprovedRpStatusLabel(rp)
   }
 
   return status
@@ -77,7 +78,7 @@ function getFrpStatusVariant(rp) {
 
   switch (status) {
     case 'APPROVED':
-      return getRpFrpConversionStatus(rp) === 'CREATED' ? 'active' : 'default'
+      return getApprovedRpStatusVariant(rp)
     case 'REJECTED':
       return 'inactive'
     case 'VOIDED':

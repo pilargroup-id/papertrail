@@ -1,3 +1,5 @@
+import { getRpFrpNumberDisplay } from '../../components/table/rp/rp-button-access.js'
+
 function getDisplayValue(value, fallback = '-') {
   if (value === null || value === undefined || value === '') {
     return fallback
@@ -28,7 +30,7 @@ function createMobileCardRp({
       {
         key: 'frpNumber',
         label: 'FRP Number',
-        value: (rp) => getDisplayValue(rp?.converted_frp_number),
+        value: (rp) => getDisplayValue(getRpFrpNumberDisplay(rp)),
       },
       {
         key: 'requestBy',

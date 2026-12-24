@@ -1,5 +1,6 @@
 import DetailFields from '../../details/DetailFields.jsx'
 import DetailSection from '../../details/DetailSection.jsx'
+import { getRpFrpNumberDisplay } from '../../../table/rp/rp-button-access.js'
 
 import {
   formatDateTime,
@@ -17,7 +18,7 @@ function TabsInformation({ rpDetail }) {
     },
     {
       label: 'FRP Number',
-      value: getFirstValue(rpDetail, ['converted_frp_number'], '') || 'Belum dibuat FRP',
+      value: getRpFrpNumberDisplay(rpDetail) || 'Belum dibuat FRP',
     },
     {
       label: 'Request By',

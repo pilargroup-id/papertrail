@@ -528,8 +528,20 @@ async function getRpDetail(conn, id) {
     getRpApprovalLogs(conn, id),
   ]);
 
+  // Status FRP hasil konversi: RP baru dianggap "jadi FRP" setelah FRP di-approve Product.
+  let converted_frp_status = null;
+
+  if (header.converted_frp_request_id) {
+    const [frpRows] = await conn.query(
+      'SELECT status FROM frp_requests WHERE id = ? LIMIT 1',
+      [header.converted_frp_request_id]
+    );
+    converted_frp_status = frpRows[0]?.status ?? null;
+  }
+
   return {
     ...header,
+    converted_frp_status,
     items,
     header_histories,
     item_histories,
@@ -902,12 +914,12 @@ async function updateRpHeaderForDestinationCheck(conn, id, data) {
   );
 }
 
-async function updateRpRequesterManagerApproved(conn, id, user) {
+async function updateRpRequesterManagerApproved(conn, id, user, nextStatus = 'PENDING_DESTINATION_CHECKER') {
   await conn.query(
     `
       UPDATE rp_requests
       SET
-        status = 'PENDING_DESTINATION_CHECKER',
+        status = ?,
         requester_manager_approved_by_user_id = ?,
         requester_manager_approved_by_name = ?,
         requester_manager_approved_at = NOW(),
@@ -916,7 +928,7 @@ async function updateRpRequesterManagerApproved(conn, id, user) {
         updated_at = NOW()
       WHERE id = ?
     `,
-    [user.id, user.name, user.id, user.name, id]
+    [nextStatus, user.id, user.name, user.id, user.name, id]
   );
 }
 

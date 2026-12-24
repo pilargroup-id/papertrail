@@ -22,7 +22,10 @@ const {
 } = require('../master/masterSnapshot.service');
 const activityLogService = require('../activity/activityLog.service');
 const { fetchDirectoryResource } = require('../directory.service');
-const { isProductAssistantManager } = require('../../utils/productApprover.util');
+const {
+  isProductAssistantManager,
+  isRpDirectToFrpDestination,
+} = require('../../utils/productApprover.util');
 
 function normalizeNumber(value, fallback = 0) {
   const number = Number(value);
@@ -556,11 +559,31 @@ async function getRpRevertTransition(conn, user = {}, rp = {}) {
   }
 
   if (rp.status === 'APPROVED') {
+    const approvalLogs = await rpModel.getRpApprovalLogs(conn, rp.id);
+    const lastApprovedLog = approvalLogs.findLast((log) => log.to_status === 'APPROVED');
+
+    // RP divisi pemroses Product yang langsung APPROVED oleh manager pemohon: revert kembali
+    // ke tahap manager pemohon (tidak ada tahap destination yang bisa dituju).
+    if (lastApprovedLog?.action === 'REQUESTER_MANAGER_APPROVE') {
+      if (
+        !canRequesterManagerApprove(user, rp) &&
+        !canDestinationManagerApprove(user, rp) &&
+        !isUserInItDepartment(user)
+      ) {
+        return null;
+      }
+
+      return {
+        fromStatus: 'APPROVED',
+        toStatus: 'PENDING_REQUESTER_MANAGER',
+        modelMethod: 'updateRpRevertedToRequesterManager',
+      };
+    }
+
     if (!canDestinationManagerApprove(user, rp) && !isUserInItDepartment(user)) {
       return null;
     }
 
-    const approvalLogs = await rpModel.getRpApprovalLogs(conn, rp.id);
     const lastApproval = approvalLogs.findLast((log) => log.action === 'DESTINATION_MANAGER_APPROVE');
 
     if (lastApproval?.from_status === 'PENDING_DESTINATION_CHECKER') {
@@ -1837,13 +1860,18 @@ async function requesterManagerApproveRp(id, user = {}, body = {}, req = null) {
       );
     }
 
-    await rpModel.updateRpRequesterManagerApproved(conn, id, user);
+    // Divisi pemroses Product: langsung APPROVED -> siap Convert RP ke FRP oleh procurement.
+    const nextStatus = isRpDirectToFrpDestination(rp.destination_department_id)
+      ? 'APPROVED'
+      : 'PENDING_DESTINATION_CHECKER';
+
+    await rpModel.updateRpRequesterManagerApproved(conn, id, user, nextStatus);
 
     await rpModel.insertRpApprovalLog(conn, {
       rp_request_id: id,
       action: 'REQUESTER_MANAGER_APPROVE',
       from_status: 'PENDING_REQUESTER_MANAGER',
-      to_status: 'PENDING_DESTINATION_CHECKER',
+      to_status: nextStatus,
       ...buildActorLogPayload(user),
       notes: body.notes || null,
     });
@@ -1857,7 +1885,7 @@ async function requesterManagerApproveRp(id, user = {}, body = {}, req = null) {
       actor: user,
       req,
       oldValues: { status: 'PENDING_REQUESTER_MANAGER' },
-      newValues: { status: 'PENDING_DESTINATION_CHECKER' },
+      newValues: { status: nextStatus },
       metadata: { rp_number: rp.rp_number },
     });
 
@@ -1866,7 +1894,7 @@ async function requesterManagerApproveRp(id, user = {}, body = {}, req = null) {
     return {
       id,
       rp_number: rp.rp_number,
-      status: 'PENDING_DESTINATION_CHECKER',
+      status: nextStatus,
     };
   } catch (error) {
     await conn.rollback();
