@@ -13,7 +13,7 @@ import { createSavedTargetOption } from '../../../services/budgetTarget.js'
 import {
   applyProcessRestriction,
   getDestinationOptionsForProcess,
-  getRequiredProcessKey,
+  getRequiredProcess,
   isDestinationAllowed,
 } from '../../../services/rpProcessRule.js'
 import { XClose } from '../../layoute/TemplateIcons.jsx'
@@ -362,7 +362,7 @@ function createEmptyProcessContext() {
   return { requester: {}, target: {}, targetOption: null }
 }
 
-// Konteks aturan IT <-> HCGA: divisi pembuat RP + "Untuk Divisi" tersimpan (terkunci saat edit).
+// Konteks aturan divisi pemroses: divisi pembuat RP + "Untuk Divisi" tersimpan (terkunci saat edit).
 function getRpProcessContext(rp = {}) {
   const targetOption = createSavedTargetOption(rp)
 
@@ -603,7 +603,7 @@ function DialogEditRp({
 
         setRequesterInfo(nextRequesterInfo)
         setProcessContext(nextProcessContext)
-        // Aturan IT <-> HCGA: Divisi Pemroses yang tidak sesuai langsung dikoreksi.
+        // Aturan divisi pemroses: Divisi Pemroses yang tidak sesuai langsung dikoreksi.
         setFormValues(
           applyProcessRestriction(
             {
@@ -613,7 +613,7 @@ function DialogEditRp({
                 nextFormValues.class_department_id || nextRequesterInfo.class_department_id || '',
               pic_name: nextPicName,
             },
-            getRequiredProcessKey(nextProcessContext.requester, nextProcessContext.target),
+            getRequiredProcess(nextProcessContext.requester, nextProcessContext.target),
             nextDestinationDepartmentOptions,
           ),
         )
@@ -645,13 +645,13 @@ function DialogEditRp({
     }
   }, [isOpen, rp])
 
-  const requiredProcessKey = getRequiredProcessKey(
+  const requiredProcess = getRequiredProcess(
     processContext.requester,
     processContext.target,
   )
   const visibleDestinationDepartmentOptions = getDestinationOptionsForProcess(
     destinationDepartmentOptions,
-    requiredProcessKey,
+    requiredProcess,
   )
 
   const handleSubmit = async (event) => {
@@ -694,11 +694,11 @@ function DialogEditRp({
     } else if (
       !isDestinationAllowed(
         destinationDepartmentOptions,
-        requiredProcessKey,
+        requiredProcess,
         formValues.destination_department_id,
       )
     ) {
-      nextFieldErrors.destination_department_id = `Divisi pemroses hanya boleh ${requiredProcessKey}.`
+      nextFieldErrors.destination_department_id = `Divisi pemroses hanya boleh ${requiredProcess.label}.`
     }
 
     if (!formValues.pic_name.trim()) {
@@ -853,7 +853,7 @@ function DialogEditRp({
             paymentCategoryOptions={paymentCategoryOptions}
             destinationDepartmentOptions={visibleDestinationDepartmentOptions}
             destinationHelperText={
-              requiredProcessKey ? `Hanya ${requiredProcessKey} untuk divisi ini.` : ''
+              requiredProcess ? `Hanya ${requiredProcess.label} (divisi pembuat) untuk RP divisi lain.` : ''
             }
             // "Untuk Divisi" tidak bisa diganti saat edit: divisi anggaran item tidak boleh pindah.
             targetDepartment={{

@@ -376,6 +376,18 @@ function getDocumentTypesFromFrp(frp) {
   return []
 }
 
+const DEFAULT_FRP_DOCUMENT_TYPE_NAME = 'form request payment'
+
+// Required Documents default: tipe dokumen "Form request payment" langsung tercentang.
+function getDefaultDocumentTypeIds(options) {
+  const defaultOption = options.find(
+    (option) =>
+      String(option.label ?? '').trim().toLowerCase() === DEFAULT_FRP_DOCUMENT_TYPE_NAME,
+  )
+
+  return defaultOption ? [String(defaultOption.value)] : []
+}
+
 function hasOptionValue(options, value) {
   if (value === undefined || value === null || value === '') {
     return true
@@ -887,6 +899,7 @@ function DialogCreateFrp({
       ...createInitialFormValues(),
       target_department_id: ownTargetOption?.departmentId ?? '',
       target_class_department_id: ownTargetOption?.classDepartmentId ?? '',
+      document_type_ids: getDefaultDocumentTypeIds(frpDocumentTypeOptions),
     }
 
     if (ownTargetOption && ownTargetOption.value !== currentTargetKey) {
@@ -900,7 +913,7 @@ function DialogCreateFrp({
     setRestoredDraft(null)
     setAttachmentDraft((currentDraft) => ({
       ...currentDraft,
-      documentTypeId: '',
+      documentTypeId: initialValues.document_type_ids[0] || '',
     }))
   }
 
@@ -1337,7 +1350,11 @@ function DialogCreateFrp({
                   : { ...item, budget_id: '' },
               ),
             }
-          : { ...createInitialFormValues(), ...targetFormValues }
+          : {
+              ...createInitialFormValues(),
+              ...targetFormValues,
+              document_type_ids: getDefaultDocumentTypeIds(nextFrpDocumentTypeOptions),
+            }
 
         setRequesterInfo(nextRequesterInfo)
         setRequesterOrganization(

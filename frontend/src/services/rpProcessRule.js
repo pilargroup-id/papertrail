@@ -1,8 +1,9 @@
-// Aturan Divisi Pemroses RP IT <-> HCGA (dipakai form Buat RP & Edit RP).
-// - Pembuat (divisi auth/RP) IT + "Untuk Divisi" HCGA  -> Divisi Pemroses hanya IT.
-// - Pembuat HCGA + "Untuk Divisi" IT                    -> Divisi Pemroses hanya HCGA.
+// Aturan Divisi Pemroses RP (dipakai form Buat RP & Edit RP).
+// Bila "Untuk Divisi" (target budget, hanya bisa beda dengan aturan CROSS_BUDGET) berbeda dari
+// divisi pembuat (divisi auth/RP), Divisi Pemroses hanya boleh divisi pembuat itu sendiri.
+// Contoh: login IT (cross budget) + "Untuk Divisi" GOSAVE E-COM -> Divisi Pemroses hanya IT.
 // Backend menegakkan aturan yang sama (assertProcessDepartmentRule di rp.service.js).
-// Dicocokkan lewat ID department, kode, atau nama (ID mengikuti backend: HCGA=1, IT=8).
+// IT/HCGA juga dicocokkan lewat kode/nama (ID mengikuti backend: HCGA=1, IT=8).
 const PROCESS_LOCKED_DEPARTMENTS = [
   { key: 'IT', ids: ['8'], codes: ['IT', 'SIT'], names: ['IT'] },
   { key: 'HCGA', ids: ['1'], codes: ['HCGA'], names: ['HCGA'] },
@@ -12,8 +13,12 @@ function normalize(value) {
   return String(value ?? '').trim().toUpperCase()
 }
 
+function normalizeId(value) {
+  return String(value ?? '').trim()
+}
+
 export function getProcessLockedDepartmentKey({ id, code, name } = {}) {
-  const normalizedId = String(id ?? '').trim()
+  const normalizedId = normalizeId(id)
   const normalizedCode = normalize(code)
   const normalizedName = normalize(name)
   const match = PROCESS_LOCKED_DEPARTMENTS.find(
@@ -27,51 +32,72 @@ export function getProcessLockedDepartmentKey({ id, code, name } = {}) {
 }
 
 /**
- * Key divisi pemroses yang diwajibkan ('IT' / 'HCGA'), atau '' bila bebas.
+ * Divisi pemroses yang diwajibkan, atau null bila bebas.
  * requester & target: { id, code, name } department.
+ * Hasil: { id, key, code, name, label } (label untuk pesan, mis. "IT").
  */
-export function getRequiredProcessKey(requester = {}, target = {}) {
-  const requesterKey = getProcessLockedDepartmentKey(requester)
-  const targetKey = getProcessLockedDepartmentKey(target)
+export function getRequiredProcess(requester = {}, target = {}) {
+  const requesterId = normalizeId(requester.id)
+  const targetId = normalizeId(target.id)
 
-  return requesterKey && targetKey && requesterKey !== targetKey ? requesterKey : ''
-}
-
-export function getDestinationOptionsForProcess(destinationOptions, processKey) {
-  if (!processKey) {
-    return destinationOptions
+  if (!requesterId || !targetId || requesterId === targetId) {
+    return null
   }
 
-  return destinationOptions.filter(
-    (option) =>
-      getProcessLockedDepartmentKey({ id: option.value, code: option.code, name: option.name }) ===
-      processKey,
-  )
+  const key = getProcessLockedDepartmentKey(requester)
+
+  return {
+    id: requesterId,
+    key,
+    code: requester.code ?? '',
+    name: requester.name ?? '',
+    label: key || requester.code || requester.name || `Divisi #${requesterId}`,
+  }
 }
 
-export function isDestinationAllowed(destinationOptions, processKey, destinationId) {
-  if (!processKey) {
+function isProcessOption(option, requiredProcess) {
+  if (normalizeId(option.value) === requiredProcess.id) {
     return true
   }
 
-  return getDestinationOptionsForProcess(destinationOptions, processKey).some(
+  return Boolean(
+    requiredProcess.key &&
+      getProcessLockedDepartmentKey({ id: option.value, code: option.code, name: option.name }) ===
+        requiredProcess.key,
+  )
+}
+
+export function getDestinationOptionsForProcess(destinationOptions, requiredProcess) {
+  if (!requiredProcess) {
+    return destinationOptions
+  }
+
+  return destinationOptions.filter((option) => isProcessOption(option, requiredProcess))
+}
+
+export function isDestinationAllowed(destinationOptions, requiredProcess, destinationId) {
+  if (!requiredProcess) {
+    return true
+  }
+
+  return getDestinationOptionsForProcess(destinationOptions, requiredProcess).some(
     (option) => String(option.value) === String(destinationId),
   )
 }
 
 // Saat aturan aktif, Divisi Pemroses dipaksa ke divisi yang diizinkan (auto-pilih).
-export function applyProcessRestriction(values, processKey, destinationOptions) {
-  if (!processKey) {
+export function applyProcessRestriction(values, requiredProcess, destinationOptions) {
+  if (!requiredProcess) {
     return values
   }
 
   const currentValue = values.destination_department_id
 
-  if (currentValue !== '' && isDestinationAllowed(destinationOptions, processKey, currentValue)) {
+  if (currentValue !== '' && isDestinationAllowed(destinationOptions, requiredProcess, currentValue)) {
     return values
   }
 
-  const allowedOptions = getDestinationOptionsForProcess(destinationOptions, processKey)
+  const allowedOptions = getDestinationOptionsForProcess(destinationOptions, requiredProcess)
 
   return { ...values, destination_department_id: allowedOptions[0]?.value ?? '' }
 }

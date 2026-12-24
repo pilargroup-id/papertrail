@@ -44,7 +44,7 @@ import {
 import {
   applyProcessRestriction,
   getDestinationOptionsForProcess,
-  getRequiredProcessKey,
+  getRequiredProcess,
 } from '../../../services/rpProcessRule.js'
 import { XClose } from '../../layoute/TemplateIcons.jsx'
 import DialogConfirmDraft from '../DialogConfirmDraft.jsx'
@@ -286,17 +286,18 @@ function keepValidBudgetSelections(values, budgetOptions) {
   }
 }
 
-// Divisi Pemroses yang diwajibkan aturan IT <-> HCGA (lihat services/rpProcessRule.js).
-function getFormRequiredProcessKey(requesterInfo, values, targetOptions) {
+// Divisi Pemroses yang diwajibkan saat "Untuk Divisi" beda dari divisi auth (lihat
+// services/rpProcessRule.js): hanya divisi auth pembuat.
+function getFormRequiredProcess(requesterInfo, values, targetOptions) {
   const targetKey = getFormTargetKey(values)
 
   if (!targetKey) {
-    return ''
+    return null
   }
 
   const targetOption = targetOptions.find((option) => option.value === targetKey)
 
-  return getRequiredProcessKey(
+  return getRequiredProcess(
     {
       id: requesterInfo?.department_id,
       code: requesterInfo?.department_code,
@@ -634,7 +635,7 @@ function DialogCreateRp({
 
       return applyProcessRestriction(
         nextValues,
-        getFormRequiredProcessKey(requesterInfo, nextValues, targetDepartmentOptions),
+        getFormRequiredProcess(requesterInfo, nextValues, targetDepartmentOptions),
         destinationDepartmentOptions,
       )
     })
@@ -851,10 +852,10 @@ function DialogCreateRp({
           )
         }
 
-        // Aturan IT <-> HCGA: Divisi Pemroses dari draf/duplikat ikut dikoreksi.
+        // Aturan divisi pemroses: Divisi Pemroses dari draf/duplikat ikut dikoreksi.
         nextFormValues = applyProcessRestriction(
           nextFormValues,
-          getFormRequiredProcessKey(nextRequesterInfo, nextFormValues, targetResult.options),
+          getFormRequiredProcess(nextRequesterInfo, nextFormValues, targetResult.options),
           nextDestinationDepartmentOptions,
         )
 
@@ -915,14 +916,14 @@ function DialogCreateRp({
   const yearBudgetOptions = getBudgetOptionsForDate(budgetOptions, formValues.date_required)
   const budgetOptionsError = isBudgetScopeLoaded ? budgetState.error : ''
   const isBudgetOptionsLoading = Boolean(budgetScopeKey) && !isBudgetScopeLoaded
-  const requiredProcessKey = getFormRequiredProcessKey(
+  const requiredProcess = getFormRequiredProcess(
     requesterInfo,
     formValues,
     targetDepartmentOptions,
   )
   const visibleDestinationDepartmentOptions = getDestinationOptionsForProcess(
     destinationDepartmentOptions,
-    requiredProcessKey,
+    requiredProcess,
   )
 
   // Muat ulang dropdown budget saat scope berubah (mis. user mengganti Target Department).
@@ -996,10 +997,10 @@ function DialogCreateRp({
     if (!formValues.destination_department_id) {
       nextFieldErrors.destination_department_id = 'Divisi pemroses wajib dipilih.'
     } else if (
-      requiredProcessKey &&
+      requiredProcess &&
       !hasOptionValue(visibleDestinationDepartmentOptions, formValues.destination_department_id)
     ) {
-      nextFieldErrors.destination_department_id = `Divisi pemroses hanya boleh ${requiredProcessKey}.`
+      nextFieldErrors.destination_department_id = `Divisi pemroses hanya boleh ${requiredProcess.label}.`
     }
 
     if (!getFormTargetKey(formValues)) {
@@ -1183,8 +1184,8 @@ function DialogCreateRp({
               paymentCategoryOptions={paymentCategoryOptions}
               destinationDepartmentOptions={visibleDestinationDepartmentOptions}
               destinationHelperText={
-                requiredProcessKey
-                  ? `Hanya ${requiredProcessKey} untuk divisi ini.`
+                requiredProcess
+                  ? `Hanya ${requiredProcess.label} (divisi Anda) untuk RP divisi lain.`
                   : ''
               }
               requesterOrganization={{

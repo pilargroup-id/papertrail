@@ -754,27 +754,25 @@ async function resolvePaymentCategorySnapshot(conn, paymentCategoryId) {
   };
 }
 
-// Aturan Divisi Pemroses IT <-> HCGA: pembuat IT dengan "Untuk Divisi" (target budget) HCGA
-// hanya boleh diproses IT; pembuat HCGA dengan target IT hanya boleh diproses HCGA.
-// ID mengikuti konvensi yang sudah dipakai di service ini (HCGA = 1, IT = 8).
-const PROCESS_LOCKED_DEPARTMENTS = {
-  1: 'HCGA',
-  8: 'IT',
-};
-
+// Aturan Divisi Pemroses: bila "Untuk Divisi" (target budget, hanya bisa beda lewat aturan
+// CROSS_BUDGET) berbeda dari divisi pembuat RP, Divisi Pemroses hanya boleh divisi pembuat.
+// Contoh: pembuat IT dengan target GOSAVE E-COM hanya boleh diproses IT.
 function assertProcessDepartmentRule(headerSnapshot = {}, destinationSnapshot = {}) {
   const requesterDepartmentId = Number(headerSnapshot.department_id);
   const targetDepartmentId = Number(headerSnapshot.target_department_id);
-  const requesterName = PROCESS_LOCKED_DEPARTMENTS[requesterDepartmentId];
-  const targetName = PROCESS_LOCKED_DEPARTMENTS[targetDepartmentId];
 
-  if (!requesterName || !targetName || requesterDepartmentId === targetDepartmentId) {
+  if (!requesterDepartmentId || !targetDepartmentId || requesterDepartmentId === targetDepartmentId) {
     return;
   }
 
   if (Number(destinationSnapshot.destination_department_id) !== requesterDepartmentId) {
+    const requesterName =
+      headerSnapshot.department_code_snapshot ||
+      headerSnapshot.department_name_snapshot ||
+      `#${requesterDepartmentId}`;
+
     throw new Error(
-      `Divisi pemroses hanya boleh ${requesterName} untuk RP dari ${requesterName} dengan Untuk Divisi ${targetName}.`
+      `Divisi pemroses hanya boleh divisi pembuat (${requesterName}) untuk RP dengan Untuk Divisi lain.`
     );
   }
 }
