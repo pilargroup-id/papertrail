@@ -264,14 +264,19 @@ async function createBudget(payload, req) {
   try {
     await connection.beginTransaction();
 
-    // Directory is authoritative for department codes. Avoid client-controlled prefix.
+    // Directory is authoritative for department and company codes. Avoid client-controlled prefix.
     const references=await BudgetImport.loadReferences(req,connection);
     const department=references.departmentById.get(String(data.department_id));
     if(!department)throw createHttpError('Department is not found in central directory',400);
     data.department_code_snapshot=String(department.code||'').toUpperCase();
     data.department_name_snapshot=department.name;
     data.department_class_snapshot=department.className;
-    data.budget_code = await BudgetCode.nextCode(connection,data.department_id,data.department_code_snapshot,data.period_year);
+    const company=references.companyById.get(String(data.company_id));
+    if(!company)throw createHttpError('Company is not found in central directory',400,{company_id:'Perusahaan tidak ditemukan di direktori.'});
+    if(!String(company.code??'').trim())throw createHttpError('Kode perusahaan belum diatur di direktori.',400,{company_id:'Kode perusahaan belum diatur di direktori.'});
+    data.company_code_snapshot=String(company.code).trim().toUpperCase();
+    data.company_name_snapshot=company.name;
+    data.budget_code = await BudgetCode.nextCode(connection,data.department_id,data.department_code_snapshot,data.company_code_snapshot,data.period_year);
     await ensureUniqueBudgetCode(data.budget_code, null, connection);
     await ensureBudgetTypeActive(data.budget_type_id, connection);
 

@@ -285,9 +285,11 @@ async function importWorkbook(file,group,mode,req,sheetName=null) {
     if(existing) {
      if(data.budget_amount!==undefined&&asCents(data.budget_amount)<asCents(existing.budget_used)+asCents(existing.budget_reserved))fail(`Budget ${existing.budget_code} below reserved + used`);
      if(asCents(existing.budget_reserved)+asCents(existing.budget_used)>0)for(const key of ['company_id','department_id','class_department_id'])if(data[key]!==undefined&&String(data[key])!==String(existing[key]))fail(`Cannot change ${key} while budget has RESERVED or USED`);
-     BudgetCode.validateCode(existing.budget_code,existing.department_code_snapshot,existing.period_year);
-     if(data.period_year!==undefined||data.department_code_snapshot!==undefined)BudgetCode.validateCode(existing.budget_code,data.department_code_snapshot||existing.department_code_snapshot,data.period_year||existing.period_year);
-     if(data.department_id!==undefined||data.period_year!==undefined)await BudgetCode.registerExisting(conn,data.department_id||existing.department_id,data.department_code_snapshot||existing.department_code_snapshot,data.period_year||existing.period_year,BudgetCode.validateCode(existing.budget_code,data.department_code_snapshot||existing.department_code_snapshot,data.period_year||existing.period_year));
+     // The code is immutable, so it must still match the department, company and year after this update.
+     BudgetCode.validateCode(existing.budget_code,existing.department_code_snapshot,existing.company_code_snapshot,existing.period_year,{allowLegacy:true});
+     const nextDeptCode=data.department_code_snapshot||existing.department_code_snapshot,nextYear=data.period_year||existing.period_year;
+     const number=BudgetCode.validateCode(existing.budget_code,nextDeptCode,data.company_code_snapshot||existing.company_code_snapshot,nextYear,{allowLegacy:true});
+     if(data.department_id!==undefined||data.period_year!==undefined)await BudgetCode.registerExisting(conn,data.department_id||existing.department_id,nextDeptCode,nextYear,number);
      const changes=changesFor(existing,data);
      if(data.budget_amount!==undefined) {
       const delta=asCents(data.budget_amount)-asCents(existing.budget_amount);
@@ -298,7 +300,7 @@ async function importWorkbook(file,group,mode,req,sheetName=null) {
      if(cols.length)await conn.query(`UPDATE master_budgets SET ${cols.map(c=>`\`${c}\`=?`).join(', ')},updated_at=NOW() WHERE id=?`,[...cols.map(c=>data[c]),existing.id]);
      await ActivityLogService.createActivityLog(conn,{req,module:'MASTER',entityType:'master_budgets',entityId:existing.id,action:'IMPORT_UPDATE',description:`Import update budget ${existing.budget_code}`,oldValues:Object.fromEntries(Object.entries(changes).map(([k,v])=>[k,v.from])),newValues:Object.fromEntries(Object.entries(changes).map(([k,v])=>[k,v.to])),metadata:{batch_id:batchId,file_name:file.originalname,sheet:entry.name,excel_row:entry.row,changed_fields:Object.keys(changes)}});
     } else {
-     const code=BudgetCode.validateCode(data.budget_code,data.department_code_snapshot,data.period_year);
+     const code=BudgetCode.validateCode(data.budget_code,data.department_code_snapshot,data.company_code_snapshot,data.period_year);
      await BudgetCode.registerExisting(conn,data.department_id,data.department_code_snapshot,data.period_year,code);
      const cols=Object.keys(data),values=Object.values(data);
      const [inserted]=await conn.query(`INSERT INTO master_budgets (${cols.map(c=>`\`${c}\``).join(',')}) VALUES (${cols.map(()=>'?').join(',')})`,values);

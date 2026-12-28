@@ -304,6 +304,7 @@ function TabsItems({
   const [isExchangeRateLoading, setIsExchangeRateLoading] = useState(false)
   const [exchangeRateMessage, setExchangeRateMessage] = useState('')
   const currencyCode = String(formValues.currency_code || 'IDR').trim().toUpperCase()
+  const isIdrCurrency = currencyCode === 'IDR'
   const exchangeRate = toNumber(formValues.exchange_rate || 1)
   const wasOptionsLoadingRef = useRef(isOptionsLoading)
   const filterPeriod = budgetPeriod?.selected?.period ?? getPeriodFromDate(formValues.frp_date)
@@ -443,7 +444,7 @@ function TabsItems({
           renderInput={(params) => (
             <TextField
               {...params}
-              required
+              required={!isIdrCurrency}
               label="Currency"
               placeholder={isCurrenciesLoading ? 'Memuat currency...' : 'Pilih currency'}
               error={Boolean(fieldErrors.currency_code)}
@@ -455,7 +456,7 @@ function TabsItems({
         <TextField
           fullWidth
           size="small"
-          required
+          required={!isIdrCurrency}
           type="number"
           label="Exchange Rate"
           placeholder={isExchangeRateLoading ? 'Memuat exchange rate...' : 'Exchange rate'}

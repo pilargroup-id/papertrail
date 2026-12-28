@@ -255,7 +255,7 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
     setIsSubmitting(true)
 
     try {
-      // budget_code tidak dikirim: backend yang membuatnya dari department, tahun, dan nomor urut.
+      // budget_code tidak dikirim: backend yang membuatnya dari department, company, tahun, dan nomor urut.
       const response = await api.budgets.create({
         company_id: formValues.company_id,
         company_code_snapshot: selectedCompany?.meta?.code ?? '',
@@ -307,6 +307,7 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
   const isScopeDisabled = isSubmitting || isOptionsLoading
   const budgetCodePrefix = getBudgetCodePrefix(
     findOption(companyDepartmentOptions, formValues.department_id)?.meta?.code,
+    findOption(companyOptions, formValues.company_id)?.meta?.code,
     formValues.period_year,
   )
 
@@ -438,7 +439,7 @@ function CreateBudgetForm({ eyebrow, title, onClose, onCreated }) {
             label="Budget Code"
             value={budgetCodePrefix ? `${budgetCodePrefix}XX` : 'Otomatis'}
             error={fieldErrors.budget_code}
-            helperText="Dibuat otomatis dari kode department, tahun periode, dan nomor urut (XX) saat budget disimpan."
+            helperText="Dibuat otomatis dari kode department, kode company, tahun periode, dan nomor urut (XX) saat budget disimpan."
             slotProps={readOnlySlotProps}
             sx={readOnlySx}
           />

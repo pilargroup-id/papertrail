@@ -18,7 +18,7 @@ const TEMPLATE_FIELDS = [
 ];
 
 const FIELD_GUIDE = [
-  ['budget_code', 'Ya', 'Format kode department + YY + sequence, mis. SIT2601.', 'MKT2601'],
+  ['budget_code', 'Ya', 'Format KODE_DEPARTMENT-KODE_COMPANY-YY+nomor urut, mis. SIT-PLG-2601. Kode lama (SIT2601) hanya untuk update budget yang sudah ada.', 'MKT-PLG-2601'],
   ['company_id', 'Ya', 'ID company, lihat sheet Referensi.', '1'],
   ['department_id', 'Ya', 'ID department, lihat sheet Referensi.', '5'],
   ['class_department_id', 'Ya', 'ID class department, lihat sheet Referensi.', '5'],
@@ -150,7 +150,8 @@ function prepareRow(data, refs, seenCodes, prefix, rowNumber, existing = null) {
     if(!Number.isFinite(n)||n<0||Math.round(n*100)!==n*100)push('budget_amount must be nonnegative with at most 2 decimals');
     else data.budget_amount=n.toFixed(2);
   }else if(!existing)push('budget_amount is required');
-  try { require('./budgetCode.service').validateCode(code,dept?.code,year); } catch(e){push(e.message);}
+  const companyCode=data.company_code_snapshot||existing?.company_code_snapshot;
+  try { require('./budgetCode.service').validateCode(code,dept?.code,companyCode,year,{allowLegacy:Boolean(existing)}); } catch(e){push(e.message);}
   return errors;
 }
 

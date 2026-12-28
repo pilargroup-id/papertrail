@@ -67,22 +67,41 @@ export function joinLabel(...parts) {
 export const readOnlySlotProps = { input: { readOnly: true }, inputLabel: { shrink: true } }
 export const readOnlySx = { '& .MuiInputBase-root': { bgcolor: 'rgba(24, 43, 88, 0.04)' } }
 
-/** Awalan budget code dari backend: `{department_code}{YY}`, mis. "SIT26". Kosong jika data belum lengkap. */
-export function getBudgetCodePrefix(departmentCode, periodYear) {
-  const code = String(departmentCode ?? '').trim().toUpperCase()
-  const year = Number(periodYear)
-
-  return code && Number.isInteger(year) && year >= 2000 && year <= 2099
-    ? `${code}${String(year).slice(-2)}`
-    : ''
+function normalizeCode(value) {
+  return String(value ?? '').replace(/\s+/g, '').toUpperCase()
 }
 
-/** True jika kode memakai format otomatis (mis. "SIT2601"), bukan kode lama. */
-export function isGeneratedBudgetCode(budget) {
-  const prefix = getBudgetCodePrefix(budget?.department_code_snapshot, budget?.period_year)
-  const code = String(budget?.budget_code ?? '').trim().toUpperCase()
+function getYearSuffix(periodYear) {
+  const year = Number(periodYear)
 
-  return Boolean(prefix) && code.startsWith(prefix) && /^\d{2,}$/.test(code.slice(prefix.length))
+  return Number.isInteger(year) && year >= 2000 && year <= 2099 ? String(year).slice(-2) : ''
+}
+
+/**
+ * Awalan budget code dari backend: `{department_code}-{company_code}-{YY}`, mis. "SIT-PLG-26".
+ * Kosong jika data belum lengkap.
+ */
+export function getBudgetCodePrefix(departmentCode, companyCode, periodYear) {
+  const department = normalizeCode(departmentCode)
+  const company = normalizeCode(companyCode)
+  const year = getYearSuffix(periodYear)
+
+  return department && company && year ? `${department}-${company}-${year}` : ''
+}
+
+/** True jika kode dibuat otomatis: format sekarang ("SIT-PLG-2601") atau format sebelumnya ("SIT2601"). */
+export function isGeneratedBudgetCode(budget) {
+  const department = normalizeCode(budget?.department_code_snapshot)
+  const year = getYearSuffix(budget?.period_year)
+  const code = String(budget?.budget_code ?? '').trim().toUpperCase()
+  const prefixes = [
+    getBudgetCodePrefix(department, budget?.company_code_snapshot, budget?.period_year),
+    department && year ? `${department}${year}` : '',
+  ]
+
+  return prefixes.some(
+    (prefix) => prefix && code.startsWith(prefix) && /^\d{2,}$/.test(code.slice(prefix.length)),
+  )
 }
 
 export function mapBudgetTypeOptions(budgetTypes) {

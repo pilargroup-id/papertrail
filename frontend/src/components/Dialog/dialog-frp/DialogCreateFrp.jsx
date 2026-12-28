@@ -1455,7 +1455,9 @@ function DialogCreateFrp({
     event.preventDefault()
 
     const nextFieldErrors = {}
-    const exchangeRate = Number(formValues.exchange_rate)
+    // IDR (default) tidak wajib diisi: kurs selalu 1, sama seperti di backend.
+    const currencyCode = String(formValues.currency_code || 'IDR').trim().toUpperCase()
+    const exchangeRate = currencyCode === 'IDR' ? 1 : Number(formValues.exchange_rate)
     const normalizedItems = formValues.items.map((item) => {
       const quantity = Number(item.quantity)
       const unitPrice = Number(item.unit_price)
@@ -1476,10 +1478,6 @@ function DialogCreateFrp({
 
     if (!formValues.description.trim()) {
       nextFieldErrors.description = 'Deskripsi wajib diisi.'
-    }
-
-    if (!formValues.currency_code) {
-      nextFieldErrors.currency_code = 'Mata uang wajib dipilih.'
     }
 
     if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) {
@@ -1572,7 +1570,7 @@ function DialogCreateFrp({
         target_class_department_id: Number(formValues.target_class_department_id),
         frp_date: formValues.frp_date,
         description: formValues.description.trim(),
-        currency_code: formValues.currency_code,
+        currency_code: currencyCode,
         exchange_rate: exchangeRate,
         vendor_id: formValues.vendor_id,
         vendor_bank_account_id: formValues.vendor_bank_account_id || null,
