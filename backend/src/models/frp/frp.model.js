@@ -253,7 +253,14 @@ async function listFrpRequests(conn, query = {}, user = {}) {
         fr.vendor_id,
         fr.vendor_name_snapshot,
         fr.internal_po_number,
+        fr.external_document_type_code_snapshot,
+        fr.external_document_type_name_snapshot,
         fr.external_document_number,
+        fr.payment_method_code_snapshot,
+        fr.payment_method_name_snapshot,
+        fr.destination_bank_name,
+        fr.destination_bank_account,
+        fr.destination_bank_account_name,
         fr.payment_date,
         fr.total_amount,
         fr.total_amount_idr,
@@ -358,6 +365,32 @@ async function getFrpItems(conn, frpRequestId) {
       ORDER BY created_at ASC
     `,
     [frpRequestId]
+  );
+
+  return rows;
+}
+
+// Item ringkas untuk banyak FRP sekaligus (kebutuhan export list).
+async function getFrpExportItems(conn, frpRequestIds = []) {
+  if (!frpRequestIds.length) {
+    return [];
+  }
+
+  const [rows] = await conn.query(
+    `
+      SELECT
+        id,
+        frp_request_id,
+        budget_code_snapshot,
+        budget_project_name_snapshot,
+        memo,
+        quantity,
+        amount
+      FROM frp_request_items
+      WHERE frp_request_id IN (${frpRequestIds.map(() => '?').join(', ')})
+      ORDER BY created_at ASC, id ASC
+    `,
+    frpRequestIds
   );
 
   return rows;
@@ -1005,6 +1038,7 @@ module.exports = {
   countFrpRequests,
   getFrpHeaderById,
   getFrpItems,
+  getFrpExportItems,
   getFrpDocuments,
   getFrpAttachments,
   getFrpApprovalLogs,

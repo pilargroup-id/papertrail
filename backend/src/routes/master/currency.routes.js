@@ -6,13 +6,11 @@ const { requireModulePermission } = require('../../middleware/modulePermission.m
 
 router.get(
   '/',
-  requireModulePermission('MASTER_CURRENCY', 'view'),
   CurrencyController.index
 );
 
 router.get(
   '/exchange-rates/latest',
-  requireModulePermission('MASTER_CURRENCY', 'view'),
   CurrencyController.latestRate
 );
 

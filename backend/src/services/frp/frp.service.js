@@ -724,6 +724,21 @@ async function listFrp(query = {}, user = {}) {
 
     const result = await frpModel.listFrpRequests(conn, finalQuery, user);
 
+    if (String(query.include_items) === '1') {
+      const items = await frpModel.getFrpExportItems(conn, result.rows.map((row) => row.id));
+      const itemsByFrpId = new Map();
+
+      items.forEach((item) => {
+        const frpItems = itemsByFrpId.get(item.frp_request_id) || [];
+        frpItems.push(item);
+        itemsByFrpId.set(item.frp_request_id, frpItems);
+      });
+
+      result.rows.forEach((row) => {
+        row.export_items = itemsByFrpId.get(row.id) || [];
+      });
+    }
+
     return {
       data: result.rows,
       meta: result.meta,

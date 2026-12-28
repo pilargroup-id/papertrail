@@ -108,7 +108,6 @@ function restoreDraftItems(draftItems, rpItems, budgetOptions) {
 
 const createInitialAttachmentDraft = () => ({
   files: [],
-  documentTypeId: '',
 })
 
 const createAttachmentFileDraft = (file) => ({
@@ -531,10 +530,6 @@ function DialogCreateFrpFromRp({
     setFieldErrors({})
     setSubmitError('')
     setRestoredDraft(null)
-    setAttachmentDraft((currentDraft) => ({
-      ...currentDraft,
-      documentTypeId: initialValues.document_type_ids[0] || '',
-    }))
   }
 
   const updateValue = (fieldName, value) => {
@@ -556,37 +551,7 @@ function DialogCreateFrpFromRp({
   }
 
   const updateDocumentTypeIds = (value) => {
-    const normalizedValue = value.map(String)
-
-    updateValue('document_type_ids', normalizedValue)
-    setAttachmentDraft((currentDraft) => {
-      const currentDocumentTypeId = String(currentDraft.documentTypeId || '')
-
-      if (normalizedValue.length === 0) {
-        return currentDraft
-      }
-
-      if (currentDocumentTypeId && normalizedValue.includes(currentDocumentTypeId)) {
-        return currentDraft
-      }
-
-      return {
-        ...currentDraft,
-        documentTypeId: normalizedValue[0] || '',
-      }
-    })
-  }
-
-  const updateAttachmentDocumentType = (value) => {
-    setAttachmentDraft((currentDraft) => ({
-      ...currentDraft,
-      documentTypeId: value,
-    }))
-
-    setFieldErrors((currentErrors) => ({
-      ...currentErrors,
-      attachment_document_type_id: '',
-    }))
+    updateValue('document_type_ids', value.map(String))
   }
 
   const updateAttachmentFile = (files) => {
@@ -610,8 +575,6 @@ function DialogCreateFrpFromRp({
     setAttachmentDraft((currentDraft) => ({
       ...currentDraft,
       files: [...currentDraft.files, ...selectedFiles.map(createAttachmentFileDraft)],
-      documentTypeId:
-        currentDraft.documentTypeId || formValues.document_type_ids.map(String)[0] || '',
     }))
 
     setFieldErrors((currentErrors) => ({
@@ -986,6 +949,11 @@ function DialogCreateFrpFromRp({
     }
   }, [])
 
+  // Tipe dokumen lampiran diisi otomatis (wajib di backend): Required Documents pertama,
+  // atau tipe dokumen FRP pertama bila tidak ada yang dipilih.
+  const attachmentDocumentTypeId =
+    formValues.document_type_ids[0] || String(frpDocumentTypeOptions[0]?.value ?? '')
+
   const handleSubmit = async (event) => {
     event.preventDefault()
 
@@ -1051,6 +1019,10 @@ function DialogCreateFrpFromRp({
       }
     })
 
+    if (attachmentDraft.files.length > 0 && !attachmentDocumentTypeId) {
+      nextFieldErrors.attachment_file = 'Tipe dokumen FRP belum tersedia untuk attachment.'
+    }
+
     if (Object.keys(nextFieldErrors).length > 0) {
       setFieldErrors(nextFieldErrors)
       return
@@ -1108,7 +1080,7 @@ function DialogCreateFrpFromRp({
         try {
           await Promise.all(
             attachmentDraft.files.map((attachment) =>
-              uploadCreatedFrpAttachment(createdFrpId, attachment, attachmentDraft.documentTypeId),
+              uploadCreatedFrpAttachment(createdFrpId, attachment, attachmentDocumentTypeId),
             ),
           )
         } catch (error) {
@@ -1141,13 +1113,6 @@ function DialogCreateFrpFromRp({
     ...option,
     value: String(option.value),
   }))
-  const selectedFrpDocumentTypeIds = formValues.document_type_ids.map(String)
-  const attachmentDocumentTypeOptions =
-    selectedFrpDocumentTypeIds.length > 0
-      ? frpDocumentTypeDropdownOptions.filter((option) =>
-          selectedFrpDocumentTypeIds.includes(String(option.value)),
-        )
-      : frpDocumentTypeDropdownOptions
   const rpLabel = rp?.rp_number ?? rp?.id ?? 'RP'
 
   // Nilai RP yang ditampilkan tepat di bawah field FRP terkait, lengkap dengan tombol salin.
@@ -1301,15 +1266,14 @@ function DialogCreateFrpFromRp({
               fieldErrors={fieldErrors}
               externalDocumentTypeOptions={externalDocumentTypeOptions}
               frpDocumentTypeDropdownOptions={frpDocumentTypeDropdownOptions}
-              attachmentDocumentTypeOptions={attachmentDocumentTypeOptions}
               attachmentDraft={attachmentDraft}
               updateValue={updateValue}
               updateDocumentTypeIds={updateDocumentTypeIds}
-              updateAttachmentDocumentType={updateAttachmentDocumentType}
               updateAttachmentFile={updateAttachmentFile}
               removeAttachmentDraft={removeAttachmentDraft}
               previewAttachmentDraft={previewAttachmentDraft}
               rpHints={rpHints}
+              showAttachmentDocumentType={false}
             />
 
             <TabsVendor
