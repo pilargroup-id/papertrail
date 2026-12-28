@@ -1,3 +1,5 @@
+import { canDirectorApproveDepartment, DIRECTOR_ROLE, getDirectorRole } from './director-approval.js'
+
 const IT_DEPARTMENT_ID = 8
 
 function getFirstValue(source, keys, fallback = '') {
@@ -345,14 +347,23 @@ export function canCurrentUserApproveFrp(frp, currentUser) {
     return isManagerSelfApprovalFrp(frp, currentUser)
   }
 
-  // FRP dari konversi RP (General Procurement) di-approve oleh Ass. Manager / Manager Product.
+  // FRP dari konversi RP (General Procurement) di-approve oleh Ass. Manager / Manager Product,
+  // atau President Director sebagai alternatif.
   if (isRpSourcedFrp(frp)) {
-    return isProductAssistantManagerUser(currentUser)
+    return (
+      isProductAssistantManagerUser(currentUser) ||
+      getDirectorRole(currentUser) === DIRECTOR_ROLE.PRESIDENT
+    )
   }
 
   // FRP buatan manager hanya di-approve oleh manager pembuatnya sendiri.
   if (isFrpRequestedByManager(frp)) {
     return false
+  }
+
+  // Director tidak wajib terdaftar di department/company pembuat FRP.
+  if (canDirectorApproveDepartment(currentUser, getFirstValue(frp, ['department_id', 'departmentId'], ''))) {
+    return true
   }
 
   if (!canAccessFrpButton(currentUser, 'approve')) {
@@ -397,8 +408,8 @@ export function canCurrentUserEditFrp(frp, currentUser) {
     return false
   }
 
-  // Manager boleh mengedit FRP buatannya sendiri selama masih PENDING.
-  if (getFrpButtonAccessRole(currentUser) === 'manager') {
+  // Manager dan Director boleh mengedit FRP buatannya sendiri selama masih PENDING.
+  if (getFrpButtonAccessRole(currentUser) === 'manager' || getDirectorRole(currentUser)) {
     return isFrpPendingStatus(frp) && isFrpCreatedByCurrentUser(frp, currentUser)
   }
 
@@ -414,11 +425,16 @@ export function canCurrentUserEditFrp(frp, currentUser) {
 }
 
 export function canCurrentUserRevertFrp(frp, currentUser) {
-  if (
-    isRpSourcedFrp(frp) ||
-    !canAccessFrpButton(currentUser, 'revert') ||
-    getFrpStatusValue(frp) !== 'APPROVED'
-  ) {
+  // Backend selalu menolak revert FRP dari RP (perlu alur pemulihan anggaran RP tersendiri).
+  if (isRpSourcedFrp(frp) || getFrpStatusValue(frp) !== 'APPROVED') {
+    return false
+  }
+
+  if (canDirectorApproveDepartment(currentUser, getFirstValue(frp, ['department_id', 'departmentId'], ''))) {
+    return true
+  }
+
+  if (!canAccessFrpButton(currentUser, 'revert')) {
     return false
   }
 

@@ -1,3 +1,4 @@
+import { canDirectorApproveDepartment } from '../frp/director-approval.js'
 import {
   canAccessFrpButton,
   getFrpButtonAccessRole,
@@ -86,7 +87,30 @@ function userHasCompanyScope(user, rp) {
   return hasScopedValue(getUserCompanyIds(user), getFirstValue(rp, ['company_id', 'companyId'], ''))
 }
 
-function canRequesterManagerApprove(rp, currentUser) {
+// Sama dengan getRequesterApprovalDepartmentId di backend/src/services/rp/rp.service.js.
+function getRequesterApprovalDepartmentId(rp) {
+  const forDepartmentId = getFirstValue(rp, ['for_department_id', 'forDepartmentId'], '')
+
+  if (forDepartmentId !== '') {
+    return forDepartmentId
+  }
+
+  return isCrossDepartmentDocument(rp)
+    ? getFirstValue(rp, ['approval_budget_department_id', 'approvalBudgetDepartmentId'], '')
+    : getFirstValue(rp, ['department_id', 'departmentId'], '')
+}
+
+// action: hak tombol yang diperiksa untuk non-Director ('approve' atau 'revert').
+function canRequesterManagerApprove(rp, currentUser, action) {
+  // Director tidak wajib terdaftar di department/company RP.
+  if (canDirectorApproveDepartment(currentUser, getRequesterApprovalDepartmentId(rp))) {
+    return true
+  }
+
+  if (!canAccessFrpButton(currentUser, action)) {
+    return false
+  }
+
   // RP dengan "Untuk Divisi": approval tahap pertama oleh manager divisi yang dipilih.
   const forDepartmentId = getFirstValue(rp, ['for_department_id', 'forDepartmentId'], '')
 
@@ -188,7 +212,18 @@ export function getRpFrpNumberDisplay(rp) {
     : frpNumber
 }
 
-function canDestinationManagerApprove(rp, currentUser) {
+function isDestinationDirector(rp, currentUser) {
+  return canDirectorApproveDepartment(
+    currentUser,
+    getFirstValue(rp, ['destination_department_id', 'destinationDepartmentId'], ''),
+  )
+}
+
+function isDestinationManager(rp, currentUser, action) {
+  if (!canAccessFrpButton(currentUser, action)) {
+    return false
+  }
+
   const companyId = getFirstValue(rp, ['company_id', 'companyId'], '')
   const destinationDepartmentId = getFirstValue(rp, ['destination_department_id', 'destinationDepartmentId'], '')
 
@@ -200,6 +235,10 @@ function canDestinationManagerApprove(rp, currentUser) {
       (id) => String(id) === String(destinationDepartmentId),
     )
   )
+}
+
+function canDestinationManagerApprove(rp, currentUser, action) {
+  return isDestinationDirector(rp, currentUser) || isDestinationManager(rp, currentUser, action)
 }
 
 export { canAccessFrpButton, getFrpButtonAccessRole, isItStaffUser, isManagerUser }
@@ -215,18 +254,23 @@ export function canCurrentUserEditRp(rp, currentUser) {
 }
 
 export function canCurrentUserApproveRp(rp, currentUser) {
-  if (!canAccessFrpButton(currentUser, 'approve') || isRpCreator(currentUser, rp)) {
+  if (!currentUser || isRpCreator(currentUser, rp)) {
     return false
   }
 
   const status = getRpStatusValue(rp)
 
   if (status === 'PENDING_REQUESTER_MANAGER') {
-    return canRequesterManagerApprove(rp, currentUser)
+    return canRequesterManagerApprove(rp, currentUser, 'approve')
   }
 
-  if (status === 'PENDING_DESTINATION_CHECKER' || status === 'PENDING_DESTINATION_MANAGER') {
-    return canDestinationManagerApprove(rp, currentUser)
+  // Director bukan checker: tahap checker hanya untuk manager department tujuan.
+  if (status === 'PENDING_DESTINATION_CHECKER') {
+    return isDestinationManager(rp, currentUser, 'approve')
+  }
+
+  if (status === 'PENDING_DESTINATION_MANAGER') {
+    return canDestinationManagerApprove(rp, currentUser, 'approve')
   }
 
   return false
@@ -286,24 +330,24 @@ export function canCurrentUserRevertRp(rp, currentUser) {
     return false
   }
 
-  if (!canAccessFrpButton(currentUser, 'revert') || isRpCreator(currentUser, rp)) {
+  if (!currentUser || isRpCreator(currentUser, rp)) {
     return false
   }
 
   const status = getRpStatusValue(rp)
 
   if (status === 'PENDING_DESTINATION_CHECKER') {
-    return canRequesterManagerApprove(rp, currentUser)
+    return canRequesterManagerApprove(rp, currentUser, 'revert')
   }
 
   // RP divisi pemroses Product yang langsung APPROVED oleh manager pemohon: revert oleh
   // manager pemohon. Backend menentukan tahap tujuan dari log approval.
   if (status === 'APPROVED' && isRpDirectToFrpDestination(rp)) {
-    return canRequesterManagerApprove(rp, currentUser) || canDestinationManagerApprove(rp, currentUser)
+    return canRequesterManagerApprove(rp, currentUser, 'revert') || canDestinationManagerApprove(rp, currentUser, 'revert')
   }
 
   if (status === 'PENDING_DESTINATION_MANAGER' || status === 'APPROVED') {
-    return canDestinationManagerApprove(rp, currentUser)
+    return canDestinationManagerApprove(rp, currentUser, 'revert')
   }
 
   return false
