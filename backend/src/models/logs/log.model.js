@@ -107,9 +107,26 @@ function buildActivityFilters(query = {}) {
   return { where, params };
 }
 
+// A mandatory SQL scope for budget logs. Never take __scope from the client:
+// the service constructs it from authenticated user claims.
+function buildBudgetOwnerScope(scope) {
+  if (scope && scope.all === true) return { where: [], params: [] };
+  const companyIds = Array.isArray(scope?.companyIds) ? scope.companyIds : [];
+  const contexts = Array.isArray(scope?.contexts) ? scope.contexts : [];
+  if (!companyIds.length || !contexts.length) return { where: ['1 = 0'], params: [] };
+
+  const companyHolders = companyIds.map(() => '?').join(', ');
+  const contextSql = contexts.map(() => '(mb.department_id = ? AND mb.class_department_id = ?)').join(' OR ');
+  return {
+    where: [`mb.company_id IN (${companyHolders}) AND (${contextSql})`],
+    params: [...companyIds, ...contexts.flatMap(c => [c.department_id, c.class_department_id])],
+  };
+}
+
 function buildBudgetUsageFilters(query = {}) {
-  const where = [];
-  const params = [];
+  const scope = buildBudgetOwnerScope(query.__scope);
+  const where = [...scope.where];
+  const params = [...scope.params];
 
   if (query.budget_id) {
     where.push('bul.budget_id = ?');
@@ -349,8 +366,10 @@ async function getDistinctValues(conn, table, column) {
   return rows.map((row) => row.value);
 }
 
-// Hanya company/departemen/tipe dari budget yang sudah memiliki log.
-async function getLoggedBudgetOptions(conn, idColumn, nameColumn) {
+// Filter options use the same mandatory owner scope as the list/count queries.
+async function getLoggedBudgetOptions(conn, idColumn, nameColumn, scope) {
+  const allowed = buildBudgetOwnerScope(scope);
+  const where = allowed.where.length ? `AND ${allowed.where.join(' AND ')}` : '';
   const [rows] = await conn.query(
     `
       SELECT ${idColumn} AS id, MAX(${nameColumn}) AS name
@@ -358,12 +377,28 @@ async function getLoggedBudgetOptions(conn, idColumn, nameColumn) {
       LEFT JOIN master_budget_types mbt ON mbt.id = mb.budget_type_id
       WHERE ${idColumn} IS NOT NULL
         AND EXISTS (SELECT 1 FROM budget_usage_logs bul WHERE bul.budget_id = mb.id)
+        ${where}
       GROUP BY ${idColumn}
       ORDER BY name ASC
-    `
+    `,
+    allowed.params
   );
-
   return rows;
+}
+
+async function getLoggedBudgetDistinct(conn, column, scope) {
+  const allowed = buildBudgetOwnerScope(scope);
+  const where = allowed.where.length ? `AND ${allowed.where.join(' AND ')}` : '';
+  const [rows] = await conn.query(
+    `SELECT DISTINCT bul.${column} AS value
+       FROM budget_usage_logs bul
+       INNER JOIN master_budgets mb ON mb.id = bul.budget_id
+      WHERE bul.${column} IS NOT NULL AND bul.${column} <> ''
+        ${where}
+      ORDER BY value ASC`,
+    allowed.params
+  );
+  return rows.map(row => row.value);
 }
 
 async function getActivityLogFilterOptions(conn) {
@@ -383,13 +418,13 @@ async function getActivityLogFilterOptions(conn) {
   return { modules, actions, entity_types: entityTypes, departments };
 }
 
-async function getBudgetUsageLogFilterOptions(conn) {
+async function getBudgetUsageLogFilterOptions(conn, scope) {
   return {
-    source_modules: await getDistinctValues(conn, 'budget_usage_logs', 'source_module'),
-    transaction_types: await getDistinctValues(conn, 'budget_usage_logs', 'transaction_type'),
-    budget_types: await getLoggedBudgetOptions(conn, 'mb.budget_type_id', 'mbt.name'),
-    companies: await getLoggedBudgetOptions(conn, 'mb.company_id', 'mb.company_name_snapshot'),
-    departments: await getLoggedBudgetOptions(conn, 'mb.department_id', 'mb.department_name_snapshot'),
+    source_modules: await getLoggedBudgetDistinct(conn, 'source_module', scope),
+    transaction_types: await getLoggedBudgetDistinct(conn, 'transaction_type', scope),
+    budget_types: await getLoggedBudgetOptions(conn, 'mb.budget_type_id', 'mbt.name', scope),
+    companies: await getLoggedBudgetOptions(conn, 'mb.company_id', 'mb.company_name_snapshot', scope),
+    departments: await getLoggedBudgetOptions(conn, 'mb.department_id', 'mb.department_name_snapshot', scope),
   };
 }
 

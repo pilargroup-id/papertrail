@@ -1,4 +1,5 @@
 const logModel = require('../../models/logs/log.model');
+const { isItDepartmentUser } = require('../../utils/itUser.util');
 
 function isUserInItDepartment(user = {}) {
   const directClass = String(user.department_class || user.context_department_class || '').toUpperCase();
@@ -26,6 +27,43 @@ function assertCanViewLogs(user = {}) {
   }
 }
 
+// Scope is derived exclusively from authenticated /auth/me, never from query params.
+// Multiple assigned contexts are supported; no context -> no access.
+function getBudgetLogScope(user = {}) {
+  if (isItDepartmentUser(user)) return { all: true };
+
+  const companies = new Set();
+  if (user.company_id) companies.add(String(user.company_id));
+  for (const company of (Array.isArray(user.companies) ? user.companies : [])) {
+    if (company.id) companies.add(String(company.id));
+  }
+
+  const contexts = new Map();
+  function add(departmentId, classDepartmentId) {
+    const department = Number(departmentId);
+    const departmentClass = Number(classDepartmentId);
+    if (!Number.isSafeInteger(department) || department <= 0 ||
+        !Number.isSafeInteger(departmentClass) || departmentClass <= 0) return;
+    contexts.set(`${department}:${departmentClass}`, {
+      department_id: department,
+      class_department_id: departmentClass,
+    });
+  }
+
+  add(user.context_department_id || user.department_id,
+      user.class_department_id || user.context_department_id || user.department_id);
+  for (const department of (Array.isArray(user.departments) ? user.departments : [])) {
+    add(department.department_id || department.id,
+        department.class_department_id || department.id || department.department_id);
+  }
+
+  return {
+    all: false,
+    companyIds: [...companies],
+    contexts: [...contexts.values()],
+  };
+}
+
 async function listActivityLogs(query = {}, user = {}) {
   assertCanViewLogs(user);
 
@@ -44,12 +82,11 @@ async function listActivityLogs(query = {}, user = {}) {
 }
 
 async function listBudgetUsageLogs(query = {}, user = {}) {
-  assertCanViewLogs(user);
-
+  const scope = getBudgetLogScope(user);
   const conn = await logModel.db.getConnection();
 
   try {
-    const result = await logModel.listBudgetUsageLogs(conn, query);
+    const result = await logModel.listBudgetUsageLogs(conn, { ...query, __scope: scope });
 
     return {
       data: result.rows,
@@ -73,12 +110,11 @@ async function getActivityLogFilterOptions(user = {}) {
 }
 
 async function getBudgetUsageLogFilterOptions(user = {}) {
-  assertCanViewLogs(user);
-
+  const scope = getBudgetLogScope(user);
   const conn = await logModel.db.getConnection();
 
   try {
-    return await logModel.getBudgetUsageLogFilterOptions(conn);
+    return await logModel.getBudgetUsageLogFilterOptions(conn, scope);
   } finally {
     conn.release();
   }
