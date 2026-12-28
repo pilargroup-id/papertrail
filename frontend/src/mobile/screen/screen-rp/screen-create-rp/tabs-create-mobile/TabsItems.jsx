@@ -1,53 +1,7 @@
-import TextArea from '../../../../../components/forms/TextArea.jsx'
 import TextField from '../../../../../components/forms/TextField.jsx'
-import DropdownSearch from '../../../../../components/forms/dropdown/DropdownSearch.jsx'
-import {
-  ExternalLink,
-  Plus,
-  Table01,
-  Trash03,
-  TrendingUp,
-} from '../../../../../components/layoute/TemplateIcons.jsx'
-
-function toNumber(value) {
-  const normalizedValue = Number(value)
-
-  return Number.isFinite(normalizedValue) ? normalizedValue : 0
-}
-
-function isIntegerInputValue(value) {
-  return value === '' || /^\d+$/.test(value)
-}
-
-function preventNonIntegerInput(event) {
-  if (['e', 'E', '+', '-', '.', ','].includes(event.key)) {
-    event.preventDefault()
-  }
-}
-
-function formatRupiah(value) {
-  const numberValue = Number(value)
-
-  if (!Number.isFinite(numberValue)) {
-    return ''
-  }
-
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(numberValue)
-}
-
-function getSelectedBudgetOption(budgetOptions, budgetId) {
-  return budgetOptions.find((option) => String(option.value) === String(budgetId))
-}
-
-function getBudgetRemaining(option) {
-  const value = option?.meta?.budgetRemaining
-
-  return value === undefined || value === null || value === '' ? '' : value
-}
+import { Plus } from '../../../../../components/layoute/TemplateIcons.jsx'
+import MobileFormItem from '../../../form/MobileFormItem.jsx'
+import { findBudgetOption, formatBudgetValue } from '../../../form/mobileFormUtils.js'
 
 function MobileTabsItems({
   formValues,
@@ -59,163 +13,57 @@ function MobileTabsItems({
   removeItem,
   addItem,
 }) {
-  const totalAmount = formValues.items.reduce((total, item) => {
-    const unitPrice = toNumber(item.unit_price)
-
-    return total + unitPrice
-  }, 0)
-
   return (
-    <div className="frp-dialog__items">
-      <div className="frp-dialog__total-amount" aria-live="polite">
-        <span className="frp-dialog__total-amount-icon" aria-hidden="true">
-          <TrendingUp size={18} />
-        </span>
-        <div>
-          <span className="frp-dialog__total-amount-label">Total RP</span>
-          <strong>{formatRupiah(totalAmount)}</strong>
-        </div>
-      </div>
-
+    <>
       {formValues.items.map((item, index) => {
-        const selectedBudgetOption = getSelectedBudgetOption(budgetOptions, item.budget_id)
-        const budgetRemaining = formatRupiah(getBudgetRemaining(selectedBudgetOption))
-        const unitPrice = toNumber(item.unit_price)
-        const amount = unitPrice
+        const selectedBudget = findBudgetOption(budgetOptions, item.budget_id)
 
         return (
-          <div className="frp-dialog__item" key={`rp-item-${index}`}>
-            <div className="frp-dialog__item-header">
-              <strong>Item {index + 1}</strong>
-              <button
-                type="button"
-                className="frp-dialog__icon-button"
-                aria-label={`Hapus item ${index + 1}`}
-                disabled={isFormDisabled || formValues.items.length === 1}
-                onClick={() => removeItem(index)}
-              >
-                <Trash03 size={16} />
-              </button>
-            </div>
-
-            <div className="register-user-popup__grid register-user-popup__grid--frp-three register-user-popup__grid--frp-budget-row">
-              <div className="register-user-popup__field frp-dialog__budget-field">
-                <DropdownSearch
-                  label="Budget"
-                  value={item.budget_id}
-                  options={budgetOptions}
-                  placeholder={isOptionsLoading ? 'Memuat budget...' : 'Pilih budget'}
-                  searchPlaceholder="Cari budget..."
-                  emptyMessage="Budget aktif tidak ditemukan."
-                  required
-                  disabled={isFormDisabled}
-                  error={fieldErrors[`items.${index}.budget_id`]}
-                  onChange={(value) => updateItemValue(index, 'budget_id', value)}
-                />
-              </div>
-              <div className="register-user-popup__field">
-                <TextField
-                  label="Qty"
-                  value={item.quantity}
-                  placeholder="1"
-                  leftIcon={Table01}
-                  type="number"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  min="1"
-                  step="1"
-                  required
-                  disabled={isFormDisabled}
-                  error={fieldErrors[`items.${index}.quantity`]}
-                  onKeyDown={preventNonIntegerInput}
-                  onPaste={(event) => {
-                    if (!isIntegerInputValue(event.clipboardData.getData('text'))) {
-                      event.preventDefault()
-                    }
-                  }}
-                  onChange={(event) => {
-                    if (isIntegerInputValue(event.target.value)) {
-                      updateItemValue(index, 'quantity', event.target.value)
-                    }
-                  }}
-                />
-              </div>
-              <div className="register-user-popup__field">
-                <TextField
-                  label="Budget Remaining"
-                  value={budgetRemaining}
-                  placeholder="-"
-                  leftIcon={TrendingUp}
-                  disabled
-                  readOnly
-                />
-              </div>
-            </div>
-
-            <div className="register-user-popup__grid register-user-popup__grid--frp-three">
-              <div className="register-user-popup__field">
-                <TextField
-                  label="Estimasi Value"
-                  value={item.unit_price}
-                  placeholder="100000"
-                  leftIcon={TrendingUp}
-                  type="number"
-                  min="1"
-                  step="1"
-                  required
-                  disabled={isFormDisabled}
-                  error={fieldErrors[`items.${index}.unit_price`]}
-                  onChange={(event) => updateItemValue(index, 'unit_price', event.target.value)}
-                />
-              </div>
-              <div className="register-user-popup__field">
-                <TextField
-                  label="Amount"
-                  value={formatRupiah(Number.isFinite(amount) ? amount : 0)}
-                  leftIcon={TrendingUp}
-                  disabled
-                  readOnly
-                />
-              </div>
-              <div className="register-user-popup__field">
-                <TextField
-                  label="Purchase Link"
-                  value={item.purchase_link}
-                  placeholder="https://example.com/item"
-                  leftIcon={ExternalLink}
-                  disabled={isFormDisabled}
-                  error={fieldErrors[`items.${index}.purchase_link`]}
-                  onChange={(event) => updateItemValue(index, 'purchase_link', event.target.value)}
-                />
-              </div>
-              <div className="register-user-popup__field register-user-popup__field--full">
-                <TextArea
-                  label="Memo"
-                  value={item.memo}
-                  placeholder="Keterangan item pembelian"
-                  rows={3}
-                  required
-                  disabled={isFormDisabled}
-                  error={fieldErrors[`items.${index}.memo`]}
-                  onChange={(event) => updateItemValue(index, 'memo', event.target.value)}
-                />
-              </div>
-            </div>
-          </div>
+          <MobileFormItem
+            key={`rp-item-${index}`}
+            item={item}
+            index={index}
+            fieldErrors={fieldErrors}
+            budgetOptions={budgetOptions}
+            budgetFacts={[
+              { label: 'Budget Remaining', value: formatBudgetValue(selectedBudget, 'budgetRemaining') },
+            ]}
+            quantityLabel="Qty"
+            quantityMin="1"
+            valueMin="1"
+            memoPlaceholder="Keterangan item pembelian"
+            isOptionsLoading={isOptionsLoading}
+            isFormDisabled={isFormDisabled}
+            canRemove={formValues.items.length > 1}
+            updateItemValue={updateItemValue}
+            removeItem={removeItem}
+          >
+            <TextField
+              label="Purchase Link"
+              value={item.purchase_link}
+              placeholder="https://"
+              inputMode="url"
+              disabled={isFormDisabled}
+              error={fieldErrors[`items.${index}.purchase_link`]}
+              onChange={(event) => updateItemValue(index, 'purchase_link', event.target.value)}
+            />
+          </MobileFormItem>
         )
       })}
 
-      <button
-        type="button"
-        className="dashboard-popup__button dashboard-popup__button--secondary frp-dialog__add-item"
-        disabled={isFormDisabled}
-        onClick={addItem}
-      >
-        <Plus size={16} />
-        Add Item
-      </button>
-      {fieldErrors.items ? <p className="form-control__message">{fieldErrors.items}</p> : null}
-    </div>
+      <div className="mobile-form__add">
+        <button
+          type="button"
+          className="mobile-form__button"
+          disabled={isFormDisabled}
+          onClick={addItem}
+        >
+          <Plus size={16} aria-hidden="true" />
+          Add Item
+        </button>
+        {fieldErrors.items ? <p className="form-control__message">{fieldErrors.items}</p> : null}
+      </div>
+    </>
   )
 }
 

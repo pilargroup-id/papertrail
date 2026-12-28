@@ -1,10 +1,8 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import { createPortal } from 'react-dom'
-import Tab from '@mui/material/Tab'
-import Tabs from '@mui/material/Tabs'
 
 import api from '../../../../services/api.js'
-import { ChevronLeft, FileText01, Table01 } from '../../../../components/layoute/TemplateIcons.jsx'
+import MobileFormScreen from '../../form/MobileFormScreen.jsx'
+import { formatCurrency, getErrorTabs, sumItemAmount } from '../../form/mobileFormUtils.js'
 import MobileTabsInformation from './tabs-create-mobile/TabsInformation.jsx'
 import MobileTabsItems from './tabs-create-mobile/TabsItems.jsx'
 import MobileTabsVendor from './tabs-create-mobile/TabsVendor.jsx'
@@ -58,14 +56,24 @@ const rpTabs = [
   {
     id: 'information',
     label: 'Info & Vendor',
-    icon: FileText01,
   },
   {
     id: 'items',
     label: 'Items',
-    icon: Table01,
   },
 ]
+
+const rpTabFields = {
+  information: [
+    'date_required',
+    'description',
+    'vendor_id',
+    'payment_category_id',
+    'destination_department_id',
+    'pic_name',
+  ],
+  items: ['items'],
+}
 
 function getRowsFromResponse(response) {
   if (Array.isArray(response)) {
@@ -205,8 +213,6 @@ function getUserRequesterInfo(user = {}) {
 
 function MobileScreenCreateRp({
   isOpen = false,
-  mode = 'dialog',
-  eyebrow = 'Form request purchase',
   title = 'Create RP',
   onClose,
   onCreated,
@@ -546,10 +552,7 @@ function MobileScreenCreateRp({
     return null
   }
 
-  const isScreenMode = mode === 'screen'
   const isFormDisabled = isSubmitting || isOptionsLoading
-  const activeStepIndex = rpTabs.findIndex((tab) => tab.id === activeTab)
-  const activeStepLabel = `Step ${activeStepIndex + 1} of ${rpTabs.length}`
 
   const renderActivePanel = () => {
     if (activeTab === 'information') {
@@ -591,198 +594,32 @@ function MobileScreenCreateRp({
     )
   }
 
-  const tabsNode = (
-    <div className="frp-dialog__tabs-shell">
-      <Tabs
-        value={activeTab}
-        onChange={handleTabChange}
-        textColor="primary"
-        indicatorColor="primary"
-        aria-label="RP tabs"
-        variant="fullWidth"
-        className={
-          isScreenMode ? 'frp-dialog__tabs frp-dialog__tabs--underline' : 'frp-dialog__tabs'
-        }
-        sx={{
-          minHeight: isScreenMode ? 36 : 44,
-          '& .MuiTabs-indicator': {
-            height: 3,
-            borderRadius: 999,
-            backgroundColor: 'var(--primary-blue)',
-          },
-        }}
-      >
-        {rpTabs.map((tab) => {
-          const TabIcon = tab.icon
-
-          return (
-            <Tab
-              key={tab.id}
-              id={`rp-tab-${tab.id}`}
-              aria-controls={`rp-panel-${tab.id}`}
-              value={tab.id}
-              label={tab.label}
-              icon={TabIcon ? <TabIcon size={15} aria-hidden="true" /> : undefined}
-              iconPosition="start"
-              disableRipple
-              className={
-                isScreenMode
-                  ? 'frp-dialog__mui-tab frp-dialog__mui-tab--underline'
-                  : 'frp-dialog__mui-tab'
-              }
-              sx={{
-                minHeight: isScreenMode ? 36 : 44,
-                minWidth: 0,
-                padding: isScreenMode ? '0.4rem 0.3rem' : undefined,
-                fontSize: isScreenMode ? '0.76rem' : '0.86rem',
-                letterSpacing: 0,
-                textTransform: 'none',
-                gap: '0.3rem',
-                '& .MuiTab-icon': {
-                  marginRight: 0,
-                  flexShrink: 0,
-                },
-              }}
-            />
-          )
-        })}
-      </Tabs>
-    </div>
-  )
-
-  const formNode = (
-    <form
-      className={isScreenMode ? 'frp-mobile-create-page__form-node' : undefined}
+  return (
+    <MobileFormScreen
+      idPrefix="rp"
+      title={title}
+      backLabel="Kembali ke daftar RP"
+      tabs={rpTabs}
+      activeTab={activeTab}
+      errorTabs={getErrorTabs(fieldErrors, rpTabFields)}
+      summary={
+        activeTab === 'items'
+          ? {
+              label: 'Total RP',
+              value: formatCurrency(sumItemAmount(formValues.items)),
+            }
+          : null
+      }
+      errorMessages={[optionsError, submitError]}
+      isSubmitting={isSubmitting}
+      isLoading={isOptionsLoading}
+      onTabChange={handleTabChange}
+      onClose={handleClose}
       onSubmit={handleSubmit}
     >
-          {!isScreenMode ? (
-          <div className="dashboard-popup__header">
-            <div>
-              <p className="dashboard-popup__eyebrow">
-                {eyebrow} · {activeStepLabel}
-              </p>
-              <h2 className="dashboard-popup__title" id="dialog-create-rp-title">
-                {title}
-              </h2>
-            </div>
-          </div>
-          ) : null}
-
-          <div className={isScreenMode ? 'frp-mobile-create-page__body' : 'dashboard-popup__body'}>
-            <div className="register-user-popup__layout">
-              <div className="register-user-popup__main">
-                <div className="register-user-popup__form">
-                  <div
-                    className={
-                      isScreenMode
-                        ? 'frp-dialog__tabbed-container frp-dialog__tabbed-container--mobile-create'
-                        : 'frp-dialog__tabbed-container'
-                    }
-                  >
-                    {!isScreenMode ? tabsNode : null}
-
-                    <div
-                      className="frp-dialog__panel"
-                      id={`rp-panel-${activeTab}`}
-                      role="tabpanel"
-                      aria-labelledby={`rp-tab-${activeTab}`}
-                    >
-                      {renderActivePanel()}
-                    </div>
-                  </div>
-
-                  {optionsError ? <p className="form-control__message">{optionsError}</p> : null}
-                  {submitError ? <p className="form-control__message">{submitError}</p> : null}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div
-            className={
-              isScreenMode
-                ? 'frp-mobile-create-page__actions'
-                : 'dashboard-popup__actions'
-            }
-          >
-            <button
-              type="button"
-              className={
-                isScreenMode
-                  ? 'frp-mobile-create-page__button frp-mobile-create-page__button--secondary'
-                  : 'dashboard-popup__button dashboard-popup__button--secondary'
-              }
-              onClick={handleClose}
-              disabled={isSubmitting}
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              className={
-                isScreenMode
-                  ? 'frp-mobile-create-page__button frp-mobile-create-page__button--primary'
-                  : 'dashboard-popup__button dashboard-popup__button--primary'
-              }
-              disabled={isFormDisabled}
-            >
-              {isSubmitting ? 'Creating...' : isOptionsLoading ? 'Loading...' : 'Create'}
-            </button>
-          </div>
-    </form>
+      {renderActivePanel()}
+    </MobileFormScreen>
   )
-
-  if (isScreenMode) {
-    return (
-      <section className="frp-mobile-detail-page frp-mobile-create-page" aria-label={title}>
-        <header className="frp-mobile-create-page__header frp-mobile-create-page__header--with-tabs">
-          <div className="frp-mobile-create-page__header-top">
-            <button
-              className="frp-mobile-create-page__back"
-              type="button"
-              onClick={handleClose}
-              aria-label="Kembali ke daftar RP"
-              disabled={isSubmitting}
-            >
-              <ChevronLeft size={20} />
-            </button>
-            <div className="frp-mobile-create-page__heading">
-              <p className="frp-mobile-create-page__eyebrow">
-                {eyebrow} - {activeStepLabel}
-              </p>
-              <h2 className="frp-mobile-create-page__title">{title}</h2>
-            </div>
-          </div>
-
-          {tabsNode}
-        </header>
-
-        <div className="register-user-popup entity-form-popup entity-form-popup--budget-type entity-form-popup--frp frp-mobile-create-page__form">
-          {formNode}
-        </div>
-      </section>
-    )
-  }
-
-  if (typeof document === 'undefined') {
-    return null
-  }
-
-  const dialogNode = (
-    <div className="dashboard-popup-overlay" role="presentation" onClick={handleClose}>
-      <div
-        className="dashboard-popup register-user-popup entity-form-popup entity-form-popup--budget-type entity-form-popup--frp"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="dialog-create-rp-title"
-        onClick={(event) => event.stopPropagation()}
-      >
-        {formNode}
-      </div>
-    </div>
-  )
-
-  return createPortal(dialogNode, document.body)
 }
 
 export default MobileScreenCreateRp

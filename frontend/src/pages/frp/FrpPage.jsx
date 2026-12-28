@@ -738,7 +738,6 @@ function FrpPage(props) {
       <MobileScreenDetailFrp frp={selectedMobileDetailsFrp} onBack={closeMobileDetailsPage} />
       <MobileScreenCreateFrp
         isOpen={isMobileCreateScreenOpen}
-        mode="screen"
         onClose={closeMobileCreatePage}
         onCreated={handleFrpCreated}
       />

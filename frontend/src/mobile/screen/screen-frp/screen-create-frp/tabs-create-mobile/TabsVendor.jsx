@@ -1,13 +1,7 @@
 import TextField from '../../../../../components/forms/TextField.jsx'
 import Dropdown from '../../../../../components/forms/dropdown/Dropdown.jsx'
 import DropdownSearch from '../../../../../components/forms/dropdown/DropdownSearch.jsx'
-import {
-  Banks,
-  Calendar01,
-  CreditCard,
-  TrendingUp,
-  UserBank,
-} from '../../../../../components/layoute/TemplateIcons.jsx'
+import { MobileFormSection } from '../../../form/MobileFormScreen.jsx'
 
 const currencyOptions = [
   { value: 'IDR', label: 'IDR' },
@@ -28,8 +22,8 @@ function MobileTabsVendor({
   handleVendorBankChange,
 }) {
   return (
-    <div className="register-user-popup__grid register-user-popup__grid--frp register-user-popup__grid--frp-vendor">
-      <div className="register-user-popup__field register-user-popup__field--frp-half">
+    <>
+      <MobileFormSection title="Vendor & Rekening">
         <DropdownSearch
           label="Vendor"
           value={formValues.vendor_id}
@@ -45,8 +39,6 @@ function MobileTabsVendor({
             updateValue('vendor_bank_account_id', '')
           }}
         />
-      </div>
-      <div className="register-user-popup__field register-user-popup__field--frp-half">
         <DropdownSearch
           label="Vendor Bank Account"
           value={formValues.vendor_bank_account_id}
@@ -58,44 +50,36 @@ function MobileTabsVendor({
           error={fieldErrors.vendor_bank_account_id}
           onChange={handleVendorBankChange}
         />
-      </div>
-      <div className="register-user-popup__field">
         <TextField
           label="Destination Bank"
           value={formValues.destination_bank_name}
-          placeholder="BCA"
-          leftIcon={Banks}
+          placeholder="Contoh: BCA"
           required
           disabled={isFormDisabled}
           error={fieldErrors.destination_bank_name}
           onChange={(event) => updateValue('destination_bank_name', event.target.value)}
         />
-      </div>
-      <div className="register-user-popup__field">
         <TextField
           label="Destination Account"
           value={formValues.destination_bank_account}
-          placeholder="1234567890"
-          leftIcon={CreditCard}
+          placeholder="Nomor rekening"
           required
           disabled={isFormDisabled}
           error={fieldErrors.destination_bank_account}
           onChange={(event) => updateValue('destination_bank_account', event.target.value)}
         />
-      </div>
-      <div className="register-user-popup__field">
         <TextField
           label="Destination Account Name"
           value={formValues.destination_bank_account_name}
-          placeholder="PT Vendor Testing"
-          leftIcon={UserBank}
+          placeholder="Nama pemilik rekening"
           required
           disabled={isFormDisabled}
           error={fieldErrors.destination_bank_account_name}
           onChange={(event) => updateValue('destination_bank_account_name', event.target.value)}
         />
-      </div>
-      <div className="register-user-popup__field register-user-popup__field--frp-quarter">
+      </MobileFormSection>
+
+      <MobileFormSection title="Pembayaran">
         <DropdownSearch
           label="Payment Method"
           value={formValues.payment_method_id}
@@ -108,47 +92,41 @@ function MobileTabsVendor({
           error={fieldErrors.payment_method_id}
           onChange={(value) => updateValue('payment_method_id', value)}
         />
-      </div>
-      <div className="register-user-popup__field register-user-popup__field--frp-quarter">
         <TextField
           label="Payment Date"
           type="date"
           value={formValues.payment_date}
-          leftIcon={Calendar01}
           required
           disabled={isFormDisabled}
           error={fieldErrors.payment_date}
           onChange={(event) => updateValue('payment_date', event.target.value)}
         />
-      </div>
-      <div className="register-user-popup__field register-user-popup__field--frp-quarter">
-        <Dropdown
-          label="Currency"
-          value={formValues.currency_code}
-          options={currencyOptions}
-          placeholder="Pilih currency"
-          required
-          disabled={isFormDisabled}
-          error={fieldErrors.currency_code}
-          onChange={(value) => updateValue('currency_code', value)}
-        />
-      </div>
-      <div className="register-user-popup__field register-user-popup__field--frp-quarter">
-        <TextField
-          label="Exchange Rate"
-          value={formValues.exchange_rate}
-          placeholder="Input exchange rate"
-          leftIcon={TrendingUp}
-          type="number"
-          min="0"
-          step="0.0001"
-          required
-          disabled={isFormDisabled}
-          error={fieldErrors.exchange_rate}
-          onChange={(event) => updateValue('exchange_rate', event.target.value)}
-        />
-      </div>
-    </div>
+        <div className="mobile-form__row">
+          <Dropdown
+            label="Currency"
+            value={formValues.currency_code}
+            options={currencyOptions}
+            placeholder="Pilih currency"
+            required
+            disabled={isFormDisabled}
+            error={fieldErrors.currency_code}
+            onChange={(value) => updateValue('currency_code', value)}
+          />
+          <TextField
+            label="Exchange Rate"
+            value={formValues.exchange_rate}
+            placeholder="1"
+            type="number"
+            min="0"
+            step="0.0001"
+            required
+            disabled={isFormDisabled}
+            error={fieldErrors.exchange_rate}
+            onChange={(event) => updateValue('exchange_rate', event.target.value)}
+          />
+        </div>
+      </MobileFormSection>
+    </>
   )
 }
 

@@ -6,6 +6,7 @@
   --page-background: #edf3f9;
   --primary-blue: #1a2a57;
   --secondary-blue: #2d4a8c;
+  --mobile-header-blue: #344968;
   --accent-teal: #2a9d8f;
   --accent-teal-dark: #23857a;
   --accent-coral: #e76f51;
@@ -42,7 +43,7 @@ html {
 body {
   margin: 0;
   min-width: 320px;
-  min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
   background: var(--page-background);
   color: var(--text);
@@ -62,7 +63,7 @@ select {
 
 #root {
   width: 100%;
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .dashboard-shell {
@@ -70,13 +71,32 @@ select {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   height: calc(100dvh / var(--app-zoom-scale, 1));
-  min-height: calc(100vh / var(--app-zoom-scale, 1));
+  min-height: calc(100dvh / var(--app-zoom-scale, 1));
   max-height: calc(100dvh / var(--app-zoom-scale, 1));
   width: 100%;
   max-width: 100%;
   overflow: hidden;
   background: var(--page-background);
   transition: grid-template-columns var(--layout-transition-duration) var(--layout-transition-easing);
+}
+
+/* Browser lama tanpa dvh (Chrome < 108, Safari < 15.4). Harus lewat @supports:
+   deklarasi ganda tidak berfungsi sebagai fallback bila nilainya memakai var(). */
+@supports not (height: 100dvh) {
+  .dashboard-shell {
+    height: calc(100vh / var(--app-zoom-scale, 1));
+    min-height: 0;
+    max-height: none;
+  }
+
+  @media (max-width: 1024px) {
+    html,
+    body,
+    #root,
+    .dashboard-shell {
+      height: 100%;
+    }
+  }
 }
 
 .dashboard-shell--sidebar-collapsed {
@@ -5061,9 +5081,51 @@ table.users-table {
   box-shadow: 0 -2px 8px rgba(26, 42, 87, 0.03);
 }
 
-@media (max-width: 480px) {
+.users-table-pagination-mobile {
+  display: none;
+}
+
+@media (max-width: 768px) {
   .users-table-pagination-shell {
-    padding-inline: 12px;
+    padding: 4px 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .users-table-pagination-shell .users-table-pagination {
+    display: none;
+  }
+
+  .users-table-pagination-mobile {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    color: rgba(31, 42, 68, 0.72);
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .users-table-pagination-mobile__nav {
+    display: flex;
+    margin-right: -10px;
+  }
+
+  .users-table-pagination-mobile__nav button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--primary-blue);
+    cursor: pointer;
+  }
+
+  .users-table-pagination-mobile__nav button:disabled {
+    opacity: 0.3;
+    cursor: default;
   }
 }
 
@@ -7965,6 +8027,36 @@ table.users-table {
     height: 44px;
   }
 
+  :is(.frp-page, .rp-page) .mobile-frp-search__action {
+    min-width: 0;
+  }
+
+  .frp-mobile-create-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--mobile-header-blue);
+    color: #fff;
+    font-size: 0.875rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .frp-mobile-create-button:hover {
+    background: var(--primary-blue);
+  }
+
+  .frp-mobile-create-button:focus-visible {
+    outline: 2px solid var(--mobile-header-blue);
+    outline-offset: 2px;
+  }
+
   .dashboard-panel.users-table-card {
     padding: 0;
     border: none;
@@ -10118,7 +10210,7 @@ table.users-table {
   .header-main.header-main--mobile {
     height: auto;
     overflow: visible;
-    background: #344968;
+    background: var(--mobile-header-blue);
     border-bottom: 1px solid rgba(255, 255, 255, 0.16);
     box-shadow: none;
     padding-top: env(safe-area-inset-top);

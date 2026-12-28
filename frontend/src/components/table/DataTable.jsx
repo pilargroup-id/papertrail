@@ -10,7 +10,7 @@ import {
 } from '@mui/material'
 
 import CreateButton from '../button/ButtonCreate.jsx'
-import { ChevronDown, ChevronUp } from '../layoute/TemplateIcons.jsx'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from '../layoute/TemplateIcons.jsx'
 import DetailCard from '../../mobile/data-card/DetailCard.jsx'
 
 function getDefaultRowId(row, index) {
@@ -775,6 +775,7 @@ function DataTable({
   const [columnLayout, setColumnLayout] = useState(null)
   const [resizingColumn, setResizingColumn] = useState(null)
   const columnResizeRef = useRef(null)
+  const layoutRef = useRef(null)
   const hasDetail = Boolean(detail)
   const detailToggleInFirstCell =
     hasDetail && detailTogglePlacement === 'first-cell' && columns.length > 0
@@ -973,6 +974,12 @@ function DataTable({
     }
   }
 
+  // Di mobile tombol halaman ada di ujung daftar kartu, jadi kembali ke kartu pertama.
+  const handleMobilePageChange = (changePage) => {
+    changePage()
+    layoutRef.current?.scrollIntoView({ block: 'start' })
+  }
+
   const handleTableRowsPerPageChange = (event) => {
     handlePageSizeChange(event.target.value)
   }
@@ -1001,6 +1008,7 @@ function DataTable({
 
   return (
     <div
+      ref={layoutRef}
       className={joinClassNames(
         'users-table-layout',
         hasMobileCard ? 'users-table-layout--with-mobile' : '',
@@ -1376,6 +1384,34 @@ function DataTable({
             }
             aria-label={paginationConfig.ariaLabel ?? `${tableLabel} pagination`}
           />
+
+          <div className="users-table-pagination-mobile">
+            <span aria-live="polite">
+              {totalPages > 1
+                ? `${(currentPage - 1) * effectivePageSize + 1}–${Math.min(currentPage * effectivePageSize, totalRows)} dari ${totalRows}`
+                : (paginationConfig.summary ?? `${totalRows} data`)}
+            </span>
+            {totalPages > 1 ? (
+              <div className="users-table-pagination-mobile__nav">
+                <button
+                  type="button"
+                  aria-label="Halaman sebelumnya"
+                  disabled={currentPage <= 1}
+                  onClick={() => handleMobilePageChange(handlePreviousPage)}
+                >
+                  <ChevronLeft size={20} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Halaman berikutnya"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => handleMobilePageChange(handleNextPage)}
+                >
+                  <ChevronRight size={20} aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
+          </div>
         </footer>
       ) : null}
     </div>

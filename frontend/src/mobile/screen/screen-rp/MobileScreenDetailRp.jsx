@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react'
 
 import api from '../../../services/api.js'
-import ButtonAttachmentsFrp from '../../../components/button/button-frp/ButtonAttachmentsFrp.jsx'
-import { ChevronLeft, Eye } from '../../../components/layoute/TemplateIcons.jsx'
+import { MobileFormSection } from '../form/MobileFormScreen.jsx'
+import MobileDetailScreen, {
+  MobileDetailAttachments,
+  MobileDetailFields,
+  MobileDetailItems,
+  MobileDetailText,
+} from '../form/MobileDetailScreen.jsx'
 
 function isBlankValue(value) {
   return value === undefined || value === null || value === ''
@@ -222,27 +227,6 @@ function getUniqueLabels(labels) {
   return [...new Set(labels.filter((label) => !isBlankValue(label) && label !== '-'))]
 }
 
-function DetailRow({ label, value }) {
-  return (
-    <div className="frp-mobile-detail-page__row">
-      <dt>{label}</dt>
-      <dd>{formatDisplayValue(value)}</dd>
-    </div>
-  )
-}
-
-function DetailSection({ title, count, children }) {
-  return (
-    <section className="frp-mobile-detail-page__section" aria-label={title}>
-      <div className="frp-mobile-detail-page__section-header">
-        <h3>{title}</h3>
-        {count !== undefined ? <span>{count}</span> : null}
-      </div>
-      {children}
-    </section>
-  )
-}
-
 function MobileScreenDetailRp({ rp, onBack }) {
   const rpId = rp?.id
   const hasValidRpId = !(rpId === undefined || rpId === null || rpId === '')
@@ -306,9 +290,7 @@ function MobileScreenDetailRp({ rp, onBack }) {
     return null
   }
 
-  const handleAttachmentClick = async (attachment, event) => {
-    event.stopPropagation()
-
+  const handleAttachmentClick = async (attachment) => {
     const attachmentId = getAttachmentId(attachment)
 
     if (!attachmentId || !rpId) {
@@ -354,7 +336,7 @@ function MobileScreenDetailRp({ rp, onBack }) {
     displayedAttachments.map(getAttachmentDocumentTypeName),
   )
   const summaryFields = [
-    ['RP Number', getFirstValue(resolvedRpDetail, ['rp_number', 'rpNumber', 'id'])],
+    ['Status', formatStatusLabel(getFirstValue(resolvedRpDetail, ['status'], ''))],
     [
       'Request by',
       getFirstValue(
@@ -377,8 +359,6 @@ function MobileScreenDetailRp({ rp, onBack }) {
       ].filter(Boolean).join(' - ') || '-',
     ],
     ['RP Date', formatDateValue(getFirstValue(resolvedRpDetail, ['date_required', 'dateRequired'], ''))],
-    ['Status', formatStatusLabel(getFirstValue(resolvedRpDetail, ['status'], ''))],
-    ['Total Amount', formatRupiah(getFirstValue(resolvedRpDetail, ['total_amount', 'totalAmount'], ''))],
     ['Created At', formatDateTime(getFirstValue(resolvedRpDetail, ['created_at', 'createdAt'], ''))],
     ['Updated At', formatDateTime(getFirstValue(resolvedRpDetail, ['updated_at', 'updatedAt'], ''))],
   ]
@@ -408,133 +388,81 @@ function MobileScreenDetailRp({ rp, onBack }) {
     ['Notes', getFirstValue(resolvedRpDetail, ['notes'])],
   ]
 
+  const itemRows = displayedItems.map((item, index) => ({
+    id: item?.id ?? index,
+    title: formatDisplayValue(item?.budget_code_snapshot),
+    subtitle: formatDisplayValue(item?.budget_project_name_snapshot),
+    amount: formatRupiah(item?.amount),
+    fields: [
+      ['Qty', formatNumber(item?.quantity)],
+      ['Estimasi Value', formatRupiah(item?.unit_price)],
+      [
+        'Budget Remaining',
+        formatRupiah(item?.budget_remaining_after ?? item?.budget_remaining),
+      ],
+    ],
+    texts: [
+      ['Memo', item?.memo],
+      ['Purchase Link', item?.purchase_link],
+    ],
+  }))
+  const attachmentFiles = displayedAttachments.map((attachment, index) => {
+    const attachmentId = getAttachmentId(attachment) ?? index
+    const attachmentStatus = getFirstValue(attachment, ['upload_status', 'status'], '')
+
+    return {
+      id: attachmentId,
+      name: getAttachmentName(attachment),
+      meta: [
+        getAttachmentDocumentTypeName(attachment),
+        // Status hanya perlu tampil bila file belum bisa dibuka.
+        isAttachmentReady(attachment) ? '' : `Status: ${formatStatusLabel(attachmentStatus)}`,
+        formatFileSize(attachment?.file_size),
+      ]
+        .filter((value) => value && value !== '-')
+        .join(' - '),
+      disabled: downloadingAttachmentId === attachmentId || !isAttachmentReady(attachment),
+      onOpen: () => handleAttachmentClick(attachment),
+    }
+  })
+
   return (
-    <section
-      className="frp-mobile-detail-page frp-mobile-create-page"
-      aria-label={`Detail ${formatDisplayValue(rp?.rp_number ?? rpId)}`}
+    <MobileDetailScreen
+      title={formatDisplayValue(getFirstValue(resolvedRpDetail, ['rp_number', 'rpNumber', 'id']))}
+      backLabel="Kembali ke daftar RP"
+      summary={{
+        label: 'Total RP',
+        value: formatRupiah(getFirstValue(resolvedRpDetail, ['total_amount', 'totalAmount'], '')),
+      }}
+      errorMessage={effectiveErrorMessage}
+      onBack={onBack}
     >
-      <header className="frp-mobile-create-page__header">
-        <button
-          className="frp-mobile-create-page__back"
-          type="button"
-          onClick={onBack}
-          aria-label="Kembali ke daftar RP"
-        >
-          <ChevronLeft size={20} />
-        </button>
-        <div className="frp-mobile-create-page__heading">
-          <p className="frp-mobile-create-page__eyebrow">
-            RP Detail - {formatStatusLabel(getFirstValue(resolvedRpDetail, ['status'], ''))}
-          </p>
-          <h2 className="frp-mobile-create-page__title">
-            {formatDisplayValue(getFirstValue(resolvedRpDetail, ['rp_number', 'rpNumber', 'id']))}
-          </h2>
-        </div>
-      </header>
+      <MobileFormSection title="Detail Dokumen">
+        <MobileDetailFields fields={summaryFields} />
+      </MobileFormSection>
 
-      {effectiveErrorMessage ? (
-        <p className="frp-mobile-detail-page__message">{effectiveErrorMessage}</p>
-      ) : null}
+      <MobileFormSection title="Description">
+        <MobileDetailText value={getFirstValue(resolvedRpDetail, ['description'])} />
+      </MobileFormSection>
 
-      <dl className="frp-mobile-detail-page__list">
-        {summaryFields.map(([label, value]) => (
-          <DetailRow key={label} label={label} value={value} />
-        ))}
-      </dl>
+      <MobileDetailItems
+        items={itemRows}
+        isLoading={isLoading}
+        emptyMessage={isLoading ? 'Memuat item RP...' : 'Belum ada item RP.'}
+      />
 
-      <section className="frp-mobile-detail-page__description">
-        <p>Description</p>
-        <div>{formatDisplayValue(getFirstValue(resolvedRpDetail, ['description']))}</div>
-      </section>
+      <MobileFormSection title="Vendor & Destination">
+        <MobileDetailFields fields={vendorFields} />
+      </MobileFormSection>
 
-      <DetailSection title="Items" count={isLoading ? '...' : displayedItems.length}>
-        {displayedItems.length > 0 ? (
-          <div className="frp-mobile-detail-page__items">
-            {displayedItems.map((item, index) => (
-              <article className="frp-mobile-detail-page__item" key={item?.id ?? index}>
-                <div className="frp-mobile-detail-page__item-header">
-                  <strong>{formatDisplayValue(item?.budget_code_snapshot)}</strong>
-                  <span>{formatRupiah(item?.amount)}</span>
-                </div>
-                <dl className="frp-mobile-detail-page__item-list">
-                  <DetailRow label="Project Name" value={item?.budget_project_name_snapshot} />
-                  <DetailRow label="Memo" value={item?.memo} />
-                  <DetailRow label="Qty" value={formatNumber(item?.quantity)} />
-                  <DetailRow label="Estimasi Value" value={formatRupiah(item?.unit_price)} />
-                  <DetailRow label="Purchase Link" value={item?.purchase_link} />
-                  <DetailRow label="Budget Remaining" value={formatRupiah(item?.budget_remaining_after ?? item?.budget_remaining)} />
-                </dl>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <p className="frp-mobile-detail-page__empty">
-            {isLoading ? 'Memuat item RP...' : effectiveErrorMessage || 'Belum ada item RP.'}
-          </p>
-        )}
-      </DetailSection>
-
-      <DetailSection title="Vendor & Destination">
-        <dl className="frp-mobile-detail-page__list frp-mobile-detail-page__list--section">
-          {vendorFields.map(([label, value]) => (
-            <DetailRow key={label} label={label} value={value} />
-          ))}
-        </dl>
-      </DetailSection>
-
-      <DetailSection title="Attachment" count={displayedAttachments.length}>
-        <dl className="frp-mobile-detail-page__list frp-mobile-detail-page__list--section">
-          <DetailRow
-            label="Attachment Document Type"
-            value={
-              attachmentDocumentTypeLabels.length > 0
-                ? attachmentDocumentTypeLabels.join(', ')
-                : '-'
-            }
-          />
-        </dl>
-
-        {displayedAttachments.length > 0 ? (
-          <div className="frp-mobile-detail-page__attachments" aria-label="RP attachments">
-            {displayedAttachments.map((attachment, index) => {
-              const attachmentId = getAttachmentId(attachment) ?? index
-              const attachmentName = getAttachmentName(attachment)
-              const attachmentStatus = getFirstValue(attachment, ['upload_status', 'status'], '')
-              const attachmentMeta = [
-                getAttachmentDocumentTypeName(attachment),
-                attachmentStatus ? `Status: ${formatStatusLabel(attachmentStatus)}` : '',
-                attachment?.mime_type,
-                formatFileSize(attachment?.file_size),
-              ].filter((value) => value && value !== '-')
-              const isReady = isAttachmentReady(attachment)
-              const isDownloading = downloadingAttachmentId === attachmentId
-
-              return (
-                <ButtonAttachmentsFrp
-                  key={attachmentId}
-                  className="frp-mobile-detail-page__attachment-button"
-                  icon={Eye}
-                  label={`Preview attachment ${attachmentName}`}
-                  disabled={isDownloading || !isReady}
-                  onClick={(event) => handleAttachmentClick(attachment, event)}
-                >
-                  <span className="frp-mobile-detail-page__attachment-copy">
-                    <strong>{attachmentName}</strong>
-                    {attachmentMeta.length > 0 ? <span>{attachmentMeta.join(' - ')}</span> : null}
-                  </span>
-                </ButtonAttachmentsFrp>
-              )
-            })}
-          </div>
-        ) : (
-          <p className="frp-mobile-detail-page__empty">Belum ada attachment.</p>
-        )}
-
-        {attachmentErrorMessage ? (
-          <p className="frp-mobile-detail-page__message">{attachmentErrorMessage}</p>
-        ) : null}
-      </DetailSection>
-    </section>
+      <MobileDetailAttachments
+        fields={[
+          ['Attachment Document Type', attachmentDocumentTypeLabels.join(', ')],
+        ]}
+        files={attachmentFiles}
+        errorMessage={attachmentErrorMessage}
+      />
+    </MobileDetailScreen>
   )
 }
 

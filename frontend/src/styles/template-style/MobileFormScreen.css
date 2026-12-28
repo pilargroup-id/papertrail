@@ -1,0 +1,544 @@
+/* Layar form mobile (create FRP / RP). Hanya tampil di mobile; desktop memakai Dialog. */
+.mobile-form {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .mobile-form {
+    --mobile-form-border: #cbd3de;
+    --mobile-form-line: #e3e8ef;
+    --mobile-form-muted: #5d6b80;
+    --mobile-form-gutter: 16px;
+
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    color: var(--text);
+  }
+
+  /* Header */
+  .mobile-form__header {
+    flex-shrink: 0;
+    padding-top: env(safe-area-inset-top);
+    background: var(--mobile-header-blue);
+  }
+
+  .mobile-form__bar {
+    display: flex;
+    align-items: center;
+    min-height: 52px;
+    padding: 0 var(--mobile-form-gutter) 0 4px;
+  }
+
+  .mobile-form__back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    cursor: pointer;
+  }
+
+  .mobile-form__title {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: #fff;
+    font-size: 1.05rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .mobile-form .mobile-form__tabs {
+    min-height: 44px;
+    border-bottom: 1px solid var(--mobile-form-line);
+    background: #fff;
+  }
+
+  .mobile-form .mobile-form__tabs .MuiTabs-indicator {
+    height: 2px;
+    background: var(--mobile-header-blue);
+  }
+
+  .mobile-form .mobile-form__tab {
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 4px;
+    color: var(--mobile-form-muted);
+    font-family: inherit;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: nowrap;
+  }
+
+  .mobile-form .mobile-form__tab.Mui-selected {
+    color: var(--mobile-header-blue);
+    font-weight: 700;
+  }
+
+  .mobile-form .mobile-form__tab.Mui-focusVisible {
+    background: rgba(52, 73, 104, 0.08);
+  }
+
+  .mobile-form__tab > span {
+    position: relative;
+  }
+
+  .mobile-form__tab--error > span::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: -7px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #d92d20;
+  }
+
+  /* Isi */
+  .mobile-form__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .mobile-form__section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 16px var(--mobile-form-gutter) 20px;
+  }
+
+  .mobile-form__section + .mobile-form__section {
+    border-top: 8px solid #f0f3f7;
+  }
+
+  .mobile-form__section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 24px;
+  }
+
+  .mobile-form__section-header h3 {
+    margin: 0;
+    color: var(--text);
+    font-size: 0.9375rem;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+
+  .mobile-form__facts {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+
+  .mobile-form__facts > div {
+    display: grid;
+    grid-template-columns: fit-content(55%) minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .mobile-form__facts dt {
+    color: var(--mobile-form-muted);
+  }
+
+  .mobile-form__facts dd {
+    margin: 0;
+    font-weight: 600;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  .mobile-form__row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 12px;
+  }
+
+  .mobile-form__row--quantity {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+
+  /* Field */
+  .mobile-form .form-control,
+  .mobile-form .form-dropdown {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .mobile-form .form-control__label {
+    color: var(--text);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  .mobile-form .form-control__required {
+    font-weight: 600;
+  }
+
+  /* 16px: di bawah itu Safari iOS otomatis zoom saat field difokuskan. */
+  .mobile-form .form-control__input,
+  .mobile-form .form-control__textarea,
+  .mobile-form .form-dropdown__trigger {
+    border: 1px solid var(--mobile-form-border);
+    border-radius: 6px;
+    box-shadow: none;
+    font-size: 16px;
+  }
+
+  .mobile-form .form-control__input,
+  .mobile-form .form-dropdown__trigger {
+    height: 46px;
+    min-height: 46px;
+    padding: 0 12px;
+  }
+
+  .mobile-form .form-control__textarea {
+    min-height: 88px;
+    padding: 10px 12px;
+    resize: none;
+  }
+
+  .mobile-form .form-control__input::-webkit-date-and-time-value {
+    text-align: left;
+  }
+
+  .mobile-form .form-control__input:hover:not(:disabled),
+  .mobile-form .form-control__textarea:hover:not(:disabled),
+  .mobile-form .form-dropdown__trigger:hover:not(:disabled) {
+    border-color: var(--mobile-form-border);
+  }
+
+  .mobile-form .form-control__input:focus:not(:disabled),
+  .mobile-form .form-control__textarea:focus:not(:disabled),
+  .mobile-form .form-dropdown__trigger:focus-visible:not(:disabled),
+  .mobile-form .form-dropdown--open .form-dropdown__trigger:not(:disabled) {
+    border-color: var(--mobile-header-blue);
+    box-shadow: inset 0 0 0 1px var(--mobile-header-blue);
+  }
+
+  .mobile-form .form-control--error .form-control__input:not(:disabled),
+  .mobile-form .form-control--error .form-control__textarea:not(:disabled),
+  .mobile-form .form-dropdown--error .form-dropdown__trigger:not(:disabled) {
+    border-color: #d92d20;
+    box-shadow: none;
+  }
+
+  .mobile-form .form-control__message {
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+
+  /* top: auto agar menu yang membuka ke atas (inline style hanya mengisi bottom) tetap di layar. */
+  body:has(.mobile-form) .form-dropdown__menu--portal {
+    top: auto;
+    border-radius: 6px;
+    box-shadow: 0 6px 20px rgba(17, 38, 75, 0.16);
+  }
+
+  body:has(.mobile-form) .form-dropdown__menu--portal .form-dropdown__item,
+  body:has(.mobile-form) .form-dropdown__menu--portal .form-dropdown__search-input {
+    border-radius: 4px;
+  }
+
+  body:has(.mobile-form) .form-dropdown__menu--portal .form-dropdown__search-input {
+    font-size: 16px;
+  }
+
+  .mobile-form__add {
+    padding: 16px var(--mobile-form-gutter) 20px;
+    border-top: 8px solid #f0f3f7;
+  }
+
+  .mobile-form__add .form-control__message {
+    margin-top: 8px;
+    color: #b42318;
+  }
+
+  /* Attachment */
+  .mobile-form__upload {
+    position: relative;
+    display: grid;
+    gap: 6px;
+  }
+
+  .mobile-form__upload input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+
+  .mobile-form__upload input:focus-visible + .mobile-form__button {
+    outline: 2px solid var(--mobile-header-blue);
+    outline-offset: 2px;
+  }
+
+  .mobile-form__upload input:disabled + .mobile-form__button {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .mobile-form__hint {
+    margin: 0;
+    color: var(--mobile-form-muted);
+    font-size: 0.8125rem;
+    line-height: 1.45;
+  }
+
+  .mobile-form__hint--error {
+    color: #b42318;
+    font-weight: 600;
+  }
+
+  .mobile-form__files {
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--mobile-form-line);
+    list-style: none;
+  }
+
+  .mobile-form__files li {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 60px;
+    border-bottom: 1px solid var(--mobile-form-line);
+  }
+
+  .mobile-form__file-copy {
+    display: grid;
+    flex: 1 1 auto;
+    gap: 2px;
+    min-width: 0;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+
+  .mobile-form__file-copy strong {
+    overflow: hidden;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-form__file-copy span {
+    color: var(--mobile-form-muted);
+  }
+
+  .mobile-form__file-button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 60px;
+    padding: 8px 0;
+    border: 0;
+    background: transparent;
+    color: var(--mobile-header-blue);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .mobile-form__file-button svg {
+    flex-shrink: 0;
+  }
+
+  .mobile-form__file-button strong {
+    color: var(--text);
+  }
+
+  .mobile-form__file-button:disabled {
+    opacity: 0.55;
+  }
+
+  /* Detail */
+  .mobile-form__alert--body {
+    padding: 12px var(--mobile-form-gutter) 0;
+  }
+
+  .mobile-form__text {
+    display: grid;
+    gap: 2px;
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+
+  .mobile-form__text span {
+    color: var(--mobile-form-muted);
+  }
+
+  .mobile-form__text p {
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+
+  .mobile-form__items {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .mobile-form__items > li {
+    display: grid;
+    gap: 8px;
+    padding: 14px 0;
+    border-top: 1px solid var(--mobile-form-line);
+  }
+
+  .mobile-form__items > li:last-child {
+    padding-bottom: 0;
+  }
+
+  .mobile-form__item-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+
+  .mobile-form__item-header strong {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  .mobile-form__item-header strong:last-child {
+    flex-shrink: 0;
+  }
+
+  .mobile-form__item-subtitle {
+    margin: -4px 0 0;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  /* Tombol */
+  .mobile-form__icon-button {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: -10px 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--mobile-header-blue);
+    cursor: pointer;
+  }
+
+  .mobile-form__icon-button--danger {
+    margin-right: -13px;
+    color: #b42318;
+  }
+
+  .mobile-form__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 46px;
+    padding: 0 16px;
+    border: 1px solid var(--mobile-form-border);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--mobile-header-blue);
+    font-size: 0.9375rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .mobile-form__button--primary {
+    border-color: var(--mobile-header-blue);
+    background: var(--mobile-header-blue);
+    color: #fff;
+  }
+
+  .mobile-form button:disabled {
+    cursor: not-allowed;
+  }
+
+  .mobile-form__button:disabled,
+  .mobile-form__icon-button:disabled,
+  .mobile-form__back:disabled {
+    opacity: 0.55;
+  }
+
+  .mobile-form__button:focus-visible,
+  .mobile-form__file-button:focus-visible,
+  .mobile-form__icon-button:focus-visible {
+    outline: 2px solid var(--mobile-header-blue);
+    outline-offset: 2px;
+  }
+
+  .mobile-form__back:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -4px;
+  }
+
+  /* Footer */
+  .mobile-form__footer {
+    display: grid;
+    flex-shrink: 0;
+    gap: 10px;
+    padding: 10px var(--mobile-form-gutter) calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--mobile-form-line);
+    background: #fff;
+  }
+
+  .mobile-form__alert p {
+    margin: 0;
+    color: #b42318;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.45;
+  }
+
+  .mobile-form__summary {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 0.875rem;
+  }
+
+  .mobile-form__summary span {
+    color: var(--mobile-form-muted);
+  }
+
+  .mobile-form__summary strong {
+    min-width: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+
+  .mobile-form__actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 12px;
+  }
+}

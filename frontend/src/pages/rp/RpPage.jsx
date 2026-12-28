@@ -857,7 +857,6 @@ function RpPage(props) {
       <MobileScreenDetailRp rp={selectedMobileDetailsFrp} onBack={closeMobileDetailsPage} />
       <MobileScreenCreateRp
         isOpen={isMobileCreateScreenOpen}
-        mode="screen"
         onClose={closeMobileCreatePage}
         onCreated={handleFrpCreated}
       />
