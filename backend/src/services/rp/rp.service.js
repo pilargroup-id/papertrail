@@ -22,6 +22,7 @@ const {
 } = require('../master/masterSnapshot.service');
 const activityLogService = require('../activity/activityLog.service');
 const { fetchDirectoryResource } = require('../directory.service');
+const { directorRole, canDirectorApproveDepartment } = require('../../utils/directorApproval.util');
 const {
   isProductAssistantManager,
   isRpDirectToFrpDestination,
@@ -282,8 +283,10 @@ function isUserInItDepartment(user = {}) {
 function isManagerLevel(user = {}) {
   const explicitManagerFlag = user.is_manager ?? user.isManager ?? null;
 
-  if (explicitManagerFlag !== null && explicitManagerFlag !== undefined) {
-    return ['1', 'true', 'yes'].includes(normalizeString(explicitManagerFlag).toLowerCase());
+  // Flag positif langsung mengizinkan; flag kosong/false tetap diperiksa terhadap
+  // job level dan jabatan agar Asst./Senior Manager tidak keliru diblokir.
+  if (['1', 'true', 'yes'].includes(normalizeString(explicitManagerFlag).toLowerCase())) {
+    return true;
   }
 
   if (Number(user.job_level_value || 0) >= 4) {
@@ -350,6 +353,11 @@ function canViewRpByHeader(user = {}, rp = {}) {
     return true;
   }
 
+  if (canDirectorApproveDepartment(user, getRequesterApprovalDepartmentId(rp)) ||
+      canDirectorApproveDepartment(user, rp.destination_department_id)) {
+    return true;
+  }
+
   if (String(rp.requested_by_user_id || '') === String(user.id || '')) {
     return true;
   }
@@ -407,9 +415,19 @@ function isCrossDepartmentRp(rp = {}) {
   return Boolean(budgetDepartmentId) && budgetDepartmentId !== Number(rp.department_id || 0);
 }
 
+function getRequesterApprovalDepartmentId(rp = {}) {
+  if (rp.for_department_id) return Number(rp.for_department_id);
+  if (isCrossDepartmentRp(rp)) return Number(rp.approval_budget_department_id);
+  return Number(rp.department_id);
+}
+
 function canRequesterManagerApprove(user = {}, rp = {}) {
   if (isRpCreator(user, rp)) {
     return false;
+  }
+
+  if (canDirectorApproveDepartment(user, getRequesterApprovalDepartmentId(rp))) {
+    return true;
   }
 
   if (!isManagerLevel(user)) {
@@ -437,6 +455,10 @@ function canRequesterManagerApprove(user = {}, rp = {}) {
 function canDestinationManagerApprove(user = {}, rp = {}) {
   if (isRpCreator(user, rp)) {
     return false;
+  }
+
+  if (canDirectorApproveDepartment(user, rp.destination_department_id)) {
+    return true;
   }
 
   if (!isManagerLevel(user)) {
@@ -645,6 +667,7 @@ function buildListAccessQuery(user = {}) {
     forDepartmentIds: departmentIds,
     budgetDepartmentIds: departmentIds,
     canViewFrpConversion: isProductAssistantManager(user),
+    directorRole: directorRole(user),
   };
 }
 
@@ -2276,7 +2299,7 @@ async function destinationManagerApproveRp(id, user = {}, body = {}, req = null)
     }
 
     if (!canDestinationManagerApprove(user, rp)) {
-      throw new Error('Hanya manajer divisi pemroses yang dapat menyetujui RP ini.');
+      throw new Error('User tidak memiliki hak approval untuk tahap RP ini.');
     }
 
     if (body.expected_status != null && body.expected_status !== rp.status) {

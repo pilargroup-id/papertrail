@@ -92,6 +92,12 @@ function buildAccessFilters(query = {}) {
     params.push(...access.budgetDepartmentIds, ...access.budgetDepartmentIds);
   }
 
+  if (access.directorRole === 'FINANCE_DIRECTOR') {
+    orWhere.push("(fr.source_module <> 'RP' AND fr.department_id IN (1, 7, 8))");
+  } else if (access.directorRole === 'PRESIDENT_DIRECTOR') {
+    orWhere.push("(fr.source_module <> 'RP' AND fr.department_id NOT IN (1, 7, 8))");
+  }
+
   if (access.canReviewRpFrp) {
     orWhere.push("(fr.source_module = 'RP' AND fr.status = 'PENDING')");
   }

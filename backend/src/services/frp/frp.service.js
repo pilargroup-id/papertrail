@@ -29,6 +29,7 @@ const {
 const activityLogService = require('../activity/activityLog.service');
 const { resolveCurrencyRateSnapshot } = require('../master/currency.service');
 const { isProductAssistantManager } = require('../../utils/productApprover.util');
+const { directorRole, canDirectorApproveDepartment } = require('../../utils/directorApproval.util');
 
 function normalizeNumber(value, fallback = 0) {
   const number = Number(value);
@@ -279,8 +280,10 @@ function isUserInItDepartment(user = {}) {
 function isManagerLevel(user = {}) {
   const explicitManagerFlag = user.is_manager ?? user.isManager ?? null;
 
-  if (explicitManagerFlag !== null && explicitManagerFlag !== undefined) {
-    return ['1', 'true', 'yes'].includes(normalizeString(explicitManagerFlag).toLowerCase());
+  // Flag positif langsung mengizinkan; flag kosong/false tetap diperiksa terhadap
+  // job level dan jabatan agar Asst./Senior Manager tidak keliru diblokir.
+  if (['1', 'true', 'yes'].includes(normalizeString(explicitManagerFlag).toLowerCase())) {
+    return true;
   }
 
   if (Number(user.job_level_value || 0) >= 4) {
@@ -314,7 +317,8 @@ function canViewAllFrp(user = {}) {
 }
 
 function canViewFrpByHeader(user = {}, frp = {}) {
-  if (frp.source_module === 'RP' && isProductAssistantManager(user)) return true;
+  if (frp.source_module === 'RP' && (isProductAssistantManager(user) || directorRole(user) === 'PRESIDENT_DIRECTOR')) return true;
+  if (frp.source_module !== 'RP' && canDirectorApproveDepartment(user, frp.department_id)) return true;
   if (canViewAllFrp(user)) {
     return true;
   }
@@ -412,7 +416,8 @@ function isManagerSelfApprovalFrp(user = {}, frp = {}) {
 
 function canApproveFrp(user = {}, frp = {}) {
   if (frp.source_module === 'RP') {
-    return !isFrpCreator(user, frp) && isProductAssistantManager(user);
+    return !isFrpCreator(user, frp) &&
+      (isProductAssistantManager(user) || directorRole(user) === 'PRESIDENT_DIRECTOR');
   }
 
   if (isFrpCreator(user, frp)) {
@@ -422,6 +427,12 @@ function canApproveFrp(user = {}, frp = {}) {
   // FRP buatan manager hanya di-approve oleh manager pembuatnya sendiri.
   if (isFrpRequestedByManager(frp)) {
     return false;
+  }
+
+  // Direksi menjadi alternatif approver lintas department sesuai pembagian tugas.
+  // Tidak mensyaratkan Director terdaftar pada department/company pembuat.
+  if (canDirectorApproveDepartment(user, frp.department_id)) {
+    return true;
   }
 
   if (!isManagerLevel(user)) {
@@ -453,6 +464,9 @@ function canRevertFrp(user = {}, frp = {}) {
   if (isUserInItDepartment(user)) {
     return true;
   }
+
+  if (frp.source_module === 'RP' && directorRole(user) === 'PRESIDENT_DIRECTOR') return true;
+  if (frp.source_module !== 'RP' && canDirectorApproveDepartment(user, frp.department_id)) return true;
 
   if (!isManagerLevel(user)) {
     return false;
@@ -493,7 +507,8 @@ function buildListAccessQuery(user = {}) {
     managerDepartmentContexts: isManagerLevel(user) ? departmentContexts : [],
     budgetDepartmentIds: departmentIds,
     budgetDepartmentContexts: departmentContexts,
-    canReviewRpFrp: isProductAssistantManager(user),
+    canReviewRpFrp: isProductAssistantManager(user) || directorRole(user) === 'PRESIDENT_DIRECTOR',
+    directorRole: directorRole(user),
   };
 }
 
@@ -1173,7 +1188,7 @@ async function approveFrp(id, user = {}, body = {}, req = null) {
     }
 
     if (!canApproveFrp(user, frp)) {
-      throw new Error('Hanya manajer dari departemen pemohon yang dapat menyetujui FRP ini.');
+      throw new Error('User tidak memiliki hak approval untuk FRP ini.');
     }
 
     const items = await frpModel.getFrpItems(conn, id);

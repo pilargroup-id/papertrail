@@ -103,6 +103,29 @@ function buildAccessFilters(query = {}) {
     params.push(...access.budgetDepartmentIds, ...access.budgetDepartmentIds);
   }
 
+  if (access.directorRole) {
+    const requesterApprovalDepartment = `
+      CASE
+        WHEN rr.for_department_id IS NOT NULL THEN rr.for_department_id
+        WHEN (
+          SELECT MIN(rri_d.budget_department_id)
+          FROM rp_request_items rri_d
+          WHERE rri_d.rp_request_id = rr.id
+        ) <> rr.department_id
+        THEN (
+          SELECT MIN(rri_d.budget_department_id)
+          FROM rp_request_items rri_d
+          WHERE rri_d.rp_request_id = rr.id
+        )
+        ELSE rr.department_id
+      END
+    `;
+    const departmentTest = access.directorRole === 'FINANCE_DIRECTOR'
+      ? 'IN (1, 7, 8)'
+      : 'NOT IN (1, 7, 8)';
+    orWhere.push(`((${requesterApprovalDepartment}) ${departmentTest} OR rr.destination_department_id ${departmentTest})`);
+  }
+
   if (access.canViewFrpConversion) {
     orWhere.push("(rr.status = 'APPROVED' OR rr.frp_conversion_status = 'VOIDED')");
   }
