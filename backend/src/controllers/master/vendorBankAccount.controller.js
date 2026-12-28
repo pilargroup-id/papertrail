@@ -3,7 +3,7 @@ const VendorBankAccountService = require('../../services/master/vendorBankAccoun
 
 async function index(req, res, next) {
   try {
-    const result = await VendorBankAccountService.getVendorBankAccounts(req.query);
+    const result = await VendorBankAccountService.getVendorBankAccounts(req.query, req.user);
 
     return R.paginated(res, result.rows, result.meta, 'Vendor bank accounts retrieved');
   } catch (err) {
@@ -13,7 +13,7 @@ async function index(req, res, next) {
 
 async function show(req, res, next) {
   try {
-    const account = await VendorBankAccountService.getVendorBankAccountById(req.params.id);
+    const account = await VendorBankAccountService.getVendorBankAccountById(req.params.id, req.user);
 
     return R.ok(res, account, 'Vendor bank account retrieved');
   } catch (err) {

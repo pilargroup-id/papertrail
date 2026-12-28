@@ -730,12 +730,12 @@ function buildVendorInputSnapshot(body = {}, resolvedVendor = null) {
   };
 }
 
-async function resolveRpVendorSnapshot(conn, body = {}) {
+async function resolveRpVendorSnapshot(conn, body = {}, companyId = null) {
   if (!body.vendor_id) {
     return buildVendorInputSnapshot(body, null);
   }
 
-  const vendorSnapshot = await resolveVendorSnapshot(conn, body.vendor_id);
+  const vendorSnapshot = await resolveVendorSnapshot(conn, body.vendor_id, companyId);
 
   return buildVendorInputSnapshot(body, vendorSnapshot);
 }
@@ -1611,7 +1611,7 @@ async function createRp(body = {}, user = {}, req = null) {
 
     assertProcessDepartmentRule(headerSnapshot, destinationSnapshot);
 
-    const vendorSnapshot = await resolveRpVendorSnapshot(conn, body);
+    const vendorSnapshot = await resolveRpVendorSnapshot(conn, body, headerSnapshot.company_id);
     const items = await buildRpItems(conn, body.items, {
       ...headerSnapshot,
       for_department_id: forDepartmentSnapshot.for_department_id,
@@ -1779,7 +1779,7 @@ async function updateRp(id, body = {}, user = {}, req = null) {
       body.payment_category_id
     );
 
-    const vendorSnapshot = await resolveRpVendorSnapshot(conn, body);
+    const vendorSnapshot = await resolveRpVendorSnapshot(conn, body, rp.company_id);
     const effectiveForDepartmentSnapshot =
       incomingForDepartmentSnapshot || buildForDepartmentSnapshotFromExistingRp(rp);
     const headerSnapshot = buildHeaderSnapshotFromExistingRp(rp);
@@ -2127,7 +2127,7 @@ async function destinationCheckRp(id, body = {}, user = {}, req = null) {
     const vendorSnapshot = await resolveRpVendorSnapshot(conn, {
       vendor_id: body.vendor_id !== undefined ? body.vendor_id : rp.vendor_id,
       vendor_name: body.vendor_name !== undefined ? body.vendor_name : rp.vendor_name_snapshot,
-    });
+    }, rp.company_id);
 
     const newDescription = body.description !== undefined
       ? normalizeString(body.description)
@@ -2428,7 +2428,7 @@ async function createFrpFromRp(id, body = {}, user = {}, req = null) {
       throw new Error('Item RP wajib diisi.');
     }
 
-    const vendorSnapshot = await resolveVendorSnapshot(conn, body.vendor_id);
+    const vendorSnapshot = await resolveVendorSnapshot(conn, body.vendor_id, rp.company_id);
     const vendorBankSnapshot = await resolveVendorBankAccountSnapshot(
       conn,
       body.vendor_id,

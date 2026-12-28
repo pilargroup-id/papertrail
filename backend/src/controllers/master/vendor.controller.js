@@ -3,7 +3,7 @@ const VendorService = require('../../services/master/vendor.service');
 
 async function index(req, res, next) {
   try {
-    const result = await VendorService.getVendors(req.query);
+    const result = await VendorService.getVendors(req.query, req.user);
 
     return R.paginated(res, result.rows, result.meta, 'Vendors retrieved');
   } catch (err) {
@@ -13,7 +13,7 @@ async function index(req, res, next) {
 
 async function show(req, res, next) {
   try {
-    const vendor = await VendorService.getVendorById(req.params.id);
+    const vendor = await VendorService.getVendorById(req.params.id, req.user);
 
     return R.ok(res, vendor, 'Vendor retrieved');
   } catch (err) {
@@ -51,10 +51,14 @@ async function updateStatus(req, res, next) {
   }
 }
 
+async function companies(req,res,next) {try {return R.ok(res, await VendorService.getVendorCompanies(req.params.id,req.user),'Vendor companies retrieved');}catch(e){next(e);}}
+async function updateCompanies(req,res,next) {try {return R.ok(res, await VendorService.setVendorCompanies(req.params.id,req.body,req),'Vendor companies updated');}catch(e){next(e);}}
 module.exports = {
   index,
   show,
   store,
   update,
   updateStatus,
+  companies,
+  updateCompanies,
 };

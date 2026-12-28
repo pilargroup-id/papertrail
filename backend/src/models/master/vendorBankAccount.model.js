@@ -1,9 +1,15 @@
 const { db } = require('../../config/database.config');
 
-function buildListFilters(query = {}) {
+function buildListFilters(query = {}, companyIds = []) {
   const where = [];
   const values = [];
 
+  const active = query.company_id ? companyIds.filter(id=>id===String(query.company_id)) : companyIds;
+  if (!active.length) where.push('1 = 0');
+  else {
+    where.push(`EXISTS (SELECT 1 FROM master_vendor_companies mvc WHERE mvc.vendor_id=vba.vendor_id AND mvc.company_id IN (${active.map(()=>'?').join(',')}))`);
+    values.push(...active);
+  }
   if (query.vendor_id) {
     where.push('vba.vendor_id = ?');
     values.push(Number(query.vendor_id));
@@ -42,12 +48,12 @@ function buildListFilters(query = {}) {
   };
 }
 
-async function findAll(query = {}) {
+async function findAll(query = {}, companyIds = []) {
   const page = Math.max(parseInt(query.page, 10) || 1, 1);
   const limit = Math.min(Math.max(parseInt(query.limit, 10) || 10, 1), 100);
   const offset = (page - 1) * limit;
 
-  const { whereSql, values } = buildListFilters(query);
+  const { whereSql, values } = buildListFilters(query, companyIds);
 
   const [rows] = await db.query(
     `SELECT

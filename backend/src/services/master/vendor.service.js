@@ -1,5 +1,7 @@
 const { db } = require('../../config/database.config');
 const VendorModel = require('../../models/master/vendor.model');
+const VendorCompanyModel = require('../../models/master/vendorCompany.model');
+const CompanyAccess = require('./vendorCompany.service');
 const ActivityLogService = require('../activity/activityLog.service');
 
 function createHttpError(message, statusCode = 500, errors = null) {
@@ -53,22 +55,25 @@ function validateStatusPayload(payload = {}) {
   return { is_active: isActive };
 }
 
-async function getVendors(query = {}) {
-  return VendorModel.findAll(query);
+async function getVendors(query = {}, user = {}) {
+  return VendorModel.findAll(query, [...CompanyAccess.allowedCompanies(user).keys()]);
 }
 
-async function getVendorById(id) {
+async function getVendorById(id, user = {}) {
   const vendor = await VendorModel.findById(id);
 
   if (!vendor) {
     throw createHttpError('Vendor tidak ditemukan.', 404);
   }
 
-  return vendor;
+  const companies = await VendorCompanyModel.list(VendorCompanyModel.db, id);
+  if (!companies.some(c => CompanyAccess.allowedCompanies(user).has(String(c.company_id)))) throw createHttpError('Vendor tidak tersedia untuk company user.', 403);
+  return {...vendor, companies};
 }
 
 async function createVendor(payload, req) {
   const data = validateVendorPayload(payload);
+  const companies = CompanyAccess.validateCompanyIds(req.user, payload.company_ids);
 
   const connection = await db.getConnection();
 
@@ -83,6 +88,7 @@ async function createVendor(payload, req) {
       connection
     );
 
+    const companyLinks = await CompanyAccess.replaceScoped(connection, vendor.id, companies, req.user);
     await ActivityLogService.createActivityLog(connection, {
       req,
       module: 'MASTER',
@@ -91,12 +97,12 @@ async function createVendor(payload, req) {
       action: 'CREATE',
       description: `Create vendor ${vendor.name}`,
       oldValues: null,
-      newValues: vendor,
+      newValues: {...vendor, companies: companyLinks},
     });
 
     await connection.commit();
 
-    return vendor;
+    return {...vendor, companies: companyLinks};
   } catch (err) {
     await connection.rollback();
     throw err;
@@ -107,6 +113,7 @@ async function createVendor(payload, req) {
 
 async function updateVendor(id, payload, req) {
   const data = validateVendorPayload(payload);
+  const companies = payload.company_ids === undefined ? null : CompanyAccess.validateCompanyIds(req.user, payload.company_ids);
 
   const connection = await db.getConnection();
 
@@ -119,7 +126,10 @@ async function updateVendor(id, payload, req) {
       throw createHttpError('Vendor tidak ditemukan.', 404);
     }
 
+    const existingLinks = await VendorCompanyModel.list(connection, id);
+    if (!existingLinks.some(c => CompanyAccess.allowedCompanies(req.user).has(String(c.company_id)))) throw createHttpError('Akses vendor ditolak.', 403);
     const updatedVendor = await VendorModel.update(id, data, connection);
+    const updatedLinks = companies ? await CompanyAccess.replaceScoped(connection, id, companies, req.user) : existingLinks;
 
     await ActivityLogService.createActivityLog(connection, {
       req,
@@ -128,13 +138,13 @@ async function updateVendor(id, payload, req) {
       entityId: id,
       action: 'UPDATE',
       description: `Update vendor ${updatedVendor.name}`,
-      oldValues: oldVendor,
-      newValues: updatedVendor,
+      oldValues: {...oldVendor, companies: existingLinks},
+      newValues: {...updatedVendor, companies: updatedLinks},
     });
 
     await connection.commit();
 
-    return updatedVendor;
+    return {...updatedVendor, companies: updatedLinks};
   } catch (err) {
     await connection.rollback();
     throw err;
@@ -157,6 +167,8 @@ async function updateVendorStatus(id, payload, req) {
       throw createHttpError('Vendor tidak ditemukan.', 404);
     }
 
+    const linked = await VendorCompanyModel.list(connection, id);
+    if (!linked.some(c=>CompanyAccess.allowedCompanies(req.user).has(String(c.company_id)))) throw createHttpError('Akses vendor ditolak.', 403);
     const updatedVendor = await VendorModel.updateStatus(id, data.is_active, connection);
 
     await ActivityLogService.createActivityLog(connection, {
@@ -184,10 +196,28 @@ async function updateVendorStatus(id, payload, req) {
   }
 }
 
+async function getVendorCompanies(id, user) {
+  return (await getVendorById(id,user)).companies;
+}
+async function setVendorCompanies(id, body = {}, req) {
+  const companies = CompanyAccess.validateCompanyIds(req.user, body.company_ids);
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    const vendor = await VendorModel.findById(id,conn);
+    if (!vendor) throw createHttpError('Vendor tidak ditemukan.',404);
+    const before = await VendorCompanyModel.list(conn,id);
+    const after = await CompanyAccess.replaceScoped(conn,id,companies,req.user);
+    await ActivityLogService.createActivityLog(conn,{req,module:'MASTER',entityType:'master_vendor_companies',entityId:id,action:'UPDATE',description:`Update vendor companies ${vendor.name}`,oldValues:before,newValues:after});
+    await conn.commit();return after;
+  } catch(e){await conn.rollback();throw e;}finally{conn.release();}
+}
 module.exports = {
   getVendors,
   getVendorById,
   createVendor,
   updateVendor,
   updateVendorStatus,
+  getVendorCompanies,
+  setVendorCompanies,
 };

@@ -1,9 +1,20 @@
 const { db } = require('../../config/database.config');
 
-function buildListFilters(query = {}) {
+function buildListFilters(query = {}, companyIds = []) {
   const where = [];
   const values = [];
 
+  // Company access is enforced server-side, not trusted from query alone.
+  if (!companyIds.length) where.push('1 = 0');
+  else {
+    const requested = query.company_id ? String(query.company_id) : null;
+    const authorized = requested ? companyIds.filter(id => id === requested) : companyIds;
+    if (!authorized.length) where.push('1 = 0');
+    else {
+      where.push(`EXISTS (SELECT 1 FROM master_vendor_companies mvc WHERE mvc.vendor_id = master_vendors.id AND mvc.company_id IN (${authorized.map(()=>'?').join(',')}))`);
+      values.push(...authorized);
+    }
+  }
   if (query.is_active !== undefined && query.is_active !== '') {
     where.push('is_active = ?');
     values.push(Number(query.is_active));
@@ -20,12 +31,12 @@ function buildListFilters(query = {}) {
   };
 }
 
-async function findAll(query = {}) {
+async function findAll(query = {}, companyIds = []) {
   const page = Math.max(parseInt(query.page, 10) || 1, 1);
   const limit = Math.min(Math.max(parseInt(query.limit, 10) || 10, 1), 100);
   const offset = (page - 1) * limit;
 
-  const { whereSql, values } = buildListFilters(query);
+  const { whereSql, values } = buildListFilters(query, companyIds);
 
   const [rows] = await db.query(
     `SELECT

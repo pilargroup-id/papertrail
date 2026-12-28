@@ -9,6 +9,9 @@ router.get(
   VendorController.index
 );
 
+router.get('/:id/companies', VendorController.companies);
+router.put('/:id/companies', requireModulePermission('MASTER_VENDOR','update'), VendorController.updateCompanies);
+
 router.get(
   '/:id',
   VendorController.show

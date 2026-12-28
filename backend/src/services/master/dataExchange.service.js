@@ -5,11 +5,13 @@ const ActivityLogService = require('../activity/activityLog.service');
 const BudgetImport = require('./budgetImport.service');
 const BudgetImportPermission = require('./budgetImportPermission.service');
 const BudgetCode = require('./budgetCode.service');
+const CompanyAccess = require('./vendorCompany.service');
 const {randomUUID}=require('crypto');
 
 // Fixed allowlist. Never interpolate client-selected table or column identifiers.
 const SHEETS = {
   Vendors: {table:'master_vendors', permission:'MASTER_VENDOR', fields:['id','name','is_active'], key:['name']},
+  VendorCompanies: {table:'master_vendor_companies',permission:'MASTER_VENDOR',fields:['id','vendor_id','company_id','company_name_snapshot'],key:['vendor_id','company_id']},
   Banks: {table:'master_banks', permission:'MASTER_BANK', fields:['id','code','name','sort_order','is_active'], key:['code']},
   VendorBankAccounts: {table:'master_vendor_bank_accounts',permission:'MASTER_VENDOR_BANK_ACCOUNT',fields:['id','vendor_id','bank_id','account_number','account_name','is_primary','is_active'],key:['vendor_id','bank_id','account_number']},
   BudgetTypes: {table:'master_budget_types',permission:'MASTER_BUDGET_TYPE',fields:['id','code','name','description','is_active','sort_order'],key:['code']},
@@ -18,7 +20,7 @@ const SHEETS = {
   Currencies: {table:'master_currencies',permission:'MASTER_CURRENCY',fields:['id','code','name','symbol','is_base_currency','is_active','sort_order'],key:['code']},
   ExchangeRates: {table:'currency_exchange_rates',permission:'MASTER_CURRENCY',fields:['id','currency_code','base_currency_code','rate_date','rate_type','buy_rate','sell_rate','middle_rate','source_name','source_url','fetched_at','is_active'],key:['currency_code','base_currency_code','rate_date','rate_type']},
 };
-const GROUPS = {vendor_banking:['Vendors','Banks','VendorBankAccounts'],budget:['BudgetTypes','Budgets','BudgetAccessRules'],currency:['Currencies','ExchangeRates']};
+const GROUPS = {vendor_banking:['Vendors','Banks','VendorCompanies','VendorBankAccounts'],budget:['BudgetTypes','Budgets','BudgetAccessRules'],currency:['Currencies','ExchangeRates']};
 function fail(message,statusCode=400) {const e=new Error(message);e.statusCode=statusCode;throw e;}
 function choose(group,sheet=null) {
   if(!Object.prototype.hasOwnProperty.call(GROUPS,group))fail('Unknown data exchange group');
@@ -109,6 +111,9 @@ async function prepareRows(conn,sheets,infos,budgetRefs,mode) {
       if(reserved+used>0 && ['company_id','department_id','class_department_id'].some(k=>data[k]!==undefined&&String(data[k])!==String(old[k])))errors.push(`${prefix}: cannot change scope while budget has RESERVED or USED`);
     }
    } else {
+    if (sheet.name === 'VendorCompanies') {
+      if (!data.company_id || !data.vendor_id) errors.push(`${prefix}: vendor_id dan company_id wajib diisi`);
+    }
     // Existing sheets use allowlisted fields and database constraints.
     const current=await lookupExisting(conn,sheet.schema,data);
     if(!current){for(const required of info.required)if(data[required]===undefined||data[required]===null)errors.push(`${prefix}: ${required} required for new row`);}
@@ -136,6 +141,26 @@ async function preflight(file,group,mode,req,sheetName=null) {
     const infos=new Map();for(const s of sheets)infos.set(s.name,await schemaInfo(conn,s.schema));
     const budgetRefs=sheets.some(s=>s.name==='Budgets')?await BudgetImport.loadReferences(req,conn):null;
     const {prepared,errors}=await prepareRows(conn,sheets,infos,budgetRefs,mode);
+    const assignedCompanies = CompanyAccess.allowedCompanies(req.user);
+    for (const item of prepared) {
+      if (item.name === 'VendorCompanies') {
+        if (!assignedCompanies.has(String(item.data.company_id || ''))) errors.push(`VendorCompanies row ${item.row}: company_id tidak ada pada auth/me`);
+        const [vs] = await conn.query('SELECT id FROM master_vendors WHERE id=? LIMIT 1',[item.data.vendor_id||0]);
+        if (!vs.length) errors.push(`VendorCompanies row ${item.row}: vendor_id harus sudah ada di database; import Vendors terlebih dahulu`);
+        else {
+          const [links] = await conn.query('SELECT company_id FROM master_vendor_companies WHERE vendor_id=?',[item.data.vendor_id]);
+          if (links.length && !links.some(x=>assignedCompanies.has(String(x.company_id)))) errors.push(`VendorCompanies row ${item.row}: vendor di luar scope company user`);
+        }
+      }
+      if (item.name === 'Vendors' || item.name === 'VendorBankAccounts') {
+        const vendorId = item.name === 'Vendors' ? item.data.id : item.data.vendor_id;
+        if (vendorId) {
+          const [links] = await conn.query('SELECT company_id FROM master_vendor_companies WHERE vendor_id=?',[vendorId]);
+          if (links.length && !links.some(x=>assignedCompanies.has(String(x.company_id)))) errors.push(`${item.name} row ${item.row}: vendor di luar scope company user`);
+        }
+      }
+    }
+
     // Count matching primary IDs for review. Database constraints/FKs are validated again in transaction on import.
     const report=[];
     for(const sheet of sheets) {
@@ -162,7 +187,21 @@ async function buildWorkbook(group,req,template=false,sheetName=null) {
       const cols=template&&name==='Budgets'?BudgetImport.TEMPLATE_FIELDS.filter(f=>info.fields.includes(f)):info.fields;const ws=wb.addWorksheet(name);ws.addRow(cols);ws.getRow(1).font={bold:true};ws.views=[{state:'frozen',ySplit:1}];
       cols.forEach((c,i)=>ws.getColumn(i+1).width=Math.min(Math.max(c.length+4,16),36));
       if(!template){
-        const [rows]=await conn.query(`SELECT ${cols.map(c=>`\`${c}\``).join(',')} FROM \`${schema.table}\` ORDER BY id LIMIT 50000`);
+        const scope = CompanyAccess.allowedCompanies(req.user);
+        let scopeWhere = '', scopeParams = [];
+        if (['Vendors','VendorCompanies','VendorBankAccounts'].includes(name)) {
+          const ids = [...scope.keys()];
+          const col = name === 'Vendors' ? 'id' : name === 'VendorBankAccounts' ? 'vendor_id' : null;
+          if (!ids.length) scopeWhere = ' WHERE 1=0';
+          else if (col) {
+            scopeWhere = ` WHERE EXISTS (SELECT 1 FROM master_vendor_companies vc WHERE vc.vendor_id = ${schema.table}.${col} AND vc.company_id IN (${ids.map(()=>'?').join(',')}))`;
+            scopeParams = ids;
+          } else {
+            scopeWhere = ` WHERE company_id IN (${ids.map(()=>'?').join(',')})`;
+            scopeParams = ids;
+          }
+        }
+        const [rows]=await conn.query(`SELECT ${cols.map(c=>`\`${c}\``).join(',')} FROM \`${schema.table}\`${scopeWhere} ORDER BY id LIMIT 50000`, scopeParams);
         for(const r of rows)ws.addRow(cols.map(c=>r[c]));
       }
     }
@@ -198,7 +237,25 @@ async function importWorkbook(file,group,mode,req,sheetName=null) {
   }
   for(const entry of info.prepared) {
    const data={...entry.data};const schema=validName(entry.name);
+   if(entry.name==='VendorCompanies') {
+     const allowed = CompanyAccess.allowedCompanies(req.user);
+     if(!allowed.has(String(data.company_id||'')))fail('Company di luar auth/me',403);
+     data.company_name_snapshot=allowed.get(String(data.company_id)).name;
+   }
    const existing=await lookupExisting(conn,schema,data,true);
+   if(entry.name==='VendorCompanies' && existing) {
+      const allowed=CompanyAccess.allowedCompanies(req.user);
+      if(!allowed.has(String(existing.company_id)) || String(existing.vendor_id)!==String(data.vendor_id) || String(existing.company_id)!==String(data.company_id))
+        fail(`VendorCompanies row ${entry.row}: tidak boleh mengubah referensi company/vendor via id`,403);
+   }
+   if(['Vendors','VendorBankAccounts'].includes(entry.name) && existing) {
+      const id = entry.name==='Vendors' ? existing.id : existing.vendor_id;
+      const allowed=[...CompanyAccess.allowedCompanies(req.user).keys()];
+      if(!allowed.length)fail('Company user tidak tersedia',403);
+      const [links] = await conn.query(`SELECT 1 FROM master_vendor_companies WHERE vendor_id=? AND company_id IN (${allowed.map(()=>'?').join(',')}) LIMIT 1`,[id,...allowed]);
+      if(!links.length)fail(`${entry.name} row ${entry.row}: akses vendor ditolak`,403);
+   }
+
    if(existing && mode==='SKIP_DUPLICATES'){skipped++;continue;}
    if(existing && mode==='INSERT_ONLY')fail(`${entry.name} row ${entry.row}: already exists`);
    if(entry.name==='Budgets') {

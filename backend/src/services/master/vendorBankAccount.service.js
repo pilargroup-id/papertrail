@@ -1,5 +1,7 @@
 const { db } = require('../../config/database.config');
 const VendorBankAccountModel = require('../../models/master/vendorBankAccount.model');
+const CompanyAccess = require('./vendorCompany.service');
+const VendorCompany = require('../../models/master/vendorCompany.model');
 const ActivityLogService = require('../activity/activityLog.service');
 
 function createHttpError(message, statusCode = 500, errors = null) {
@@ -146,18 +148,26 @@ async function ensureUniqueAccount(data, ignoredId = null, connection) {
   });
 }
 
-async function getVendorBankAccounts(query = {}) {
-  return VendorBankAccountModel.findAll(query);
+async function getVendorBankAccounts(query = {}, user = {}) {
+  return VendorBankAccountModel.findAll(query, [...CompanyAccess.allowedCompanies(user).keys()]);
 }
 
-async function getVendorBankAccountById(id) {
+async function getVendorBankAccountById(id, user = {}) {
   const account = await VendorBankAccountModel.findById(id);
 
   if (!account) {
     throw createHttpError('Rekening bank vendor tidak ditemukan.', 404);
   }
 
+  await assertVendorAccessible(VendorCompany.db, account.vendor_id, user);
   return account;
+}
+
+async function assertVendorAccessible(conn, vendorId, user) {
+  const companyIds = [...CompanyAccess.allowedCompanies(user).keys()];
+  if (!companyIds.length) throw createHttpError('Company user tidak tersedia.',403);
+  const [rows] = await conn.query(`SELECT 1 FROM master_vendor_companies WHERE vendor_id=? AND company_id IN (${companyIds.map(()=>'?').join(',')}) LIMIT 1`, [vendorId,...companyIds]);
+  if (!rows.length) throw createHttpError('Vendor tidak tersedia untuk company user.',403);
 }
 
 async function createVendorBankAccount(payload, req) {
@@ -168,6 +178,7 @@ async function createVendorBankAccount(payload, req) {
     await connection.beginTransaction();
 
     await ensureVendorActive(data.vendor_id, connection);
+    await assertVendorAccessible(connection, data.vendor_id, req.user);
     await ensureBankActive(data.bank_id, connection);
     await ensureUniqueAccount(data, null, connection);
 
@@ -217,8 +228,10 @@ async function updateVendorBankAccount(id, payload, req) {
     if (!oldAccount) {
       throw createHttpError('Rekening bank vendor tidak ditemukan.', 404);
     }
+    await assertVendorAccessible(connection, oldAccount.vendor_id, req.user);
 
     await ensureVendorActive(data.vendor_id, connection);
+    await assertVendorAccessible(connection, data.vendor_id, req.user);
     await ensureBankActive(data.bank_id, connection);
     await ensureUniqueAccount(data, id, connection);
 
@@ -262,7 +275,7 @@ async function updateVendorBankAccountStatus(id, payload, req) {
     if (!oldAccount) {
       throw createHttpError('Rekening bank vendor tidak ditemukan.', 404);
     }
-
+    await assertVendorAccessible(connection, oldAccount.vendor_id, req.user);
     const updatedAccount = await VendorBankAccountModel.updateStatus(id, data.is_active, connection);
 
     await ActivityLogService.createActivityLog(connection, {

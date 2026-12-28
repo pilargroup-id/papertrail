@@ -1,4 +1,4 @@
-async function resolveVendorSnapshot(conn, vendorId) {
+async function resolveVendorSnapshot(conn, vendorId, companyId = null) {
   const [rows] = await conn.query(
     `
       SELECT id, name
@@ -13,6 +13,8 @@ async function resolveVendorSnapshot(conn, vendorId) {
   if (!rows.length) {
     throw new Error('Vendor tidak ditemukan atau tidak aktif.');
   }
+
+  if (companyId) await require('./vendorCompany.service').assertVendorCompany(conn, vendorId, companyId);
 
   return {
     vendor_id: rows[0].id,

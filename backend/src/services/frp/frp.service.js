@@ -770,7 +770,7 @@ async function createFrp(body = {}, user = {}, req = null) {
       throw new Error('Data kode departemen wajib ada.');
     }
 
-    const vendorSnapshot = await resolveVendorSnapshot(conn, body.vendor_id);
+    const vendorSnapshot = await resolveVendorSnapshot(conn, body.vendor_id, headerSnapshot.company_id);
 
     const vendorBankSnapshot = await resolveVendorBankAccountSnapshot(
       conn,
@@ -985,7 +985,7 @@ async function updateFrp(id, body = {}, user = {}, req = null) {
 
     const oldBudgetDepartment = await getBudgetDepartmentFromExistingItems(conn, oldItems);
 
-    const vendorSnapshot = await resolveVendorSnapshot(conn, body.vendor_id);
+    const vendorSnapshot = await resolveVendorSnapshot(conn, body.vendor_id, frp.company_id);
 
     const vendorBankSnapshot = await resolveVendorBankAccountSnapshot(
       conn,
