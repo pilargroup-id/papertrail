@@ -25,6 +25,11 @@ function buildListFilters(query = {}, companyIds = []) {
     values.push(Number(query.is_active));
   }
 
+  if (query.is_primary !== undefined && query.is_primary !== '') {
+    where.push('vba.is_primary = ?');
+    values.push(Number(query.is_primary));
+  }
+
   if (query.q) {
     where.push(`(
       v.name LIKE ?

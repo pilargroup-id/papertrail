@@ -5,6 +5,7 @@ function DataTableHistoryRp({ rows = [], ...props }) {
   return (
     <DataTableRp
       rows={rows}
+      showRejectedReason
       tableLabel="History RP table"
       emptyMessage="Belum ada riwayat RP."
       pagination={{

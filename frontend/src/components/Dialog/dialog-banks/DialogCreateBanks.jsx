@@ -4,10 +4,18 @@ import { createPortal } from 'react-dom'
 import api from '../../../services/api.js'
 import { BankCode, Banks } from '../../layoute/TemplateIcons';
 import TextField from '../../forms/TextField.jsx'
+import { buildBankCode, getAvailableBankCode, hasBankName } from './bankCodeUtils.js'
 
 const initialFormValues = {
-  code: '',
   name: '',
+}
+
+function getBankRows(response) {
+  if (Array.isArray(response)) {
+    return response
+  }
+
+  return Array.isArray(response?.data) ? response.data : []
 }
 
 function DialogCreateBanks({
@@ -21,6 +29,7 @@ function DialogCreateBanks({
   const [fieldErrors, setFieldErrors] = useState({})
   const [submitError, setSubmitError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const generatedCode = buildBankCode(formValues.name)
 
   const updateValue = (fieldName, value) => {
     setFormValues((currentValues) => ({
@@ -65,16 +74,13 @@ function DialogCreateBanks({
   const handleSubmit = async (event) => {
     event.preventDefault()
 
-    const normalizedCode = formValues.code.trim().toUpperCase()
     const normalizedName = formValues.name.trim()
     const nextFieldErrors = {}
 
-    if (!normalizedCode) {
-      nextFieldErrors.code = 'Kode banks wajib diisi.'
-    }
-
     if (!normalizedName) {
       nextFieldErrors.name = 'Nama banks wajib diisi.'
+    } else if (!generatedCode) {
+      nextFieldErrors.name = 'Nama banks harus mengandung huruf atau angka.'
     }
 
     if (Object.keys(nextFieldErrors).length > 0) {
@@ -87,8 +93,18 @@ function DialogCreateBanks({
     setIsSubmitting(true)
 
     try {
+      const [sameCodeResponse, sameNameResponse] = await Promise.all([
+        api.banks.list({ page: 1, limit: 100, q: generatedCode }),
+        api.banks.list({ page: 1, limit: 100, q: normalizedName }),
+      ])
+
+      if (hasBankName(normalizedName, getBankRows(sameNameResponse))) {
+        setFieldErrors({ name: 'Nama banks sudah ada.' })
+        return
+      }
+
       const response = await api.banks.create({
-        code: normalizedCode,
+        code: getAvailableBankCode(generatedCode, getBankRows(sameCodeResponse)),
         name: normalizedName,
       })
 
@@ -97,7 +113,6 @@ function DialogCreateBanks({
     } catch (error) {
       if (error?.data?.errors) {
         setFieldErrors({
-          code: error.data.errors.code || '',
           name: error.data.errors.name || '',
         })
       }
@@ -143,15 +158,6 @@ function DialogCreateBanks({
                   <div className="register-user-popup__grid">
                     <div className="register-user-popup__field register-user-popup__field--full">
                       <TextField
-                        label="Banks Code"
-                        value={formValues.code}
-                        placeholder="Input Code Banks"
-                        leftIcon={BankCode}
-                        required
-                        error={fieldErrors.code}
-                        onChange={(event) => updateValue('code', event.target.value)}
-                      />
-                       <TextField
                         label="Banks Name"
                         value={formValues.name}
                         placeholder="Input Name Banks"
@@ -159,6 +165,14 @@ function DialogCreateBanks({
                         required
                         error={fieldErrors.name}
                         onChange={(event) => updateValue('name', event.target.value)}
+                      />
+                      <TextField
+                        label="Banks Code"
+                        value={generatedCode}
+                        placeholder="Otomatis dari nama bank"
+                        leftIcon={BankCode}
+                        disabled
+                        helperText="Dibuat otomatis. Jika kode sudah dipakai, angka ditambahkan saat disimpan."
                       />
                     </div>
                   </div>

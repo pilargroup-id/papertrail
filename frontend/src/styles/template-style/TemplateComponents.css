@@ -7893,6 +7893,10 @@ table.users-table {
     display: block;
   }
 
+  .parents-table-card:not(.frp-page, .rp-page) > .users-table-card__header + .mobile-frp-search--mobile {
+    margin-top: 0.75rem;
+  }
+
   .mobile-frp-search__bar {
     display: flex;
     align-items: center;

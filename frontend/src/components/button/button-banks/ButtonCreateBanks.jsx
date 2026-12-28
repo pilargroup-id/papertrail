@@ -1,24 +1,15 @@
 import { useState } from 'react'
+import Button from '@mui/material/Button'
+import AddRoundedIcon from '@mui/icons-material/AddRounded'
 
 import DialogCreateBanks from '../../Dialog/dialog-banks/DialogCreateBanks.jsx'
-
-const buttonClassNames = {
-  create: 'dashboard-popup__button dashboard-popup__button--primary',
-  detail: 'users-table__detail-button',
-  accordion: 'users-table__accordion-button',
-  icon: 'users-table__icon-button',
-  pagination: 'users-table-pagination__button',
-}
+import { createButtonSx } from '../createButtonStyles.js'
 
 function ButtonCreateBanks({
   children = 'Create',
-  className = '',
-  variant = 'accordion',
-  tone = 'default',
-  active = false,
-  type = 'button',
   onClick,
   dialogProps = {},
+  sx,
   ...buttonProps
 }) {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
@@ -31,37 +22,27 @@ function ButtonCreateBanks({
     }
   }
 
-  const handleCloseDialog = () => {
-    setIsDialogOpen(false)
-  }
-
-  const buttonClassName = [
-    buttonClassNames[variant] ?? buttonClassNames.accordion,
-    variant === 'accordion' && tone === 'danger' ? 'users-table__accordion-button--danger' : '',
-    variant === 'icon' && tone === 'danger' ? 'users-table__icon-button--danger' : '',
-    variant === 'pagination' && active ? 'users-table-pagination__button--active' : '',
-    className,
-  ]
-    .filter(Boolean)
-    .join(' ')
-
   return (
     <>
-      <button
-        type={type}
-        className={buttonClassName}
+      <Button
+        variant="contained"
+        startIcon={<AddRoundedIcon />}
         onClick={handleOpenDialog}
         aria-haspopup="dialog"
         aria-expanded={isDialogOpen}
+        sx={[
+          createButtonSx,
+          ...(Array.isArray(sx) ? sx : [sx]),
+        ]}
         {...buttonProps}
       >
         {children}
-      </button>
+      </Button>
 
       <DialogCreateBanks
         {...dialogProps}
         isOpen={isDialogOpen}
-        onClose={handleCloseDialog}
+        onClose={() => setIsDialogOpen(false)}
       />
     </>
   )

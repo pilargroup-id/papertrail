@@ -77,7 +77,6 @@ function DialogEditBanks({
 
     const banksId = resolvedBanks?.id
     const normalizedName = formValues.name.trim()
-    const normalizedCode = formValues.code.trim()
 
     if (banksId === undefined || banksId === null) {
       setSubmitError('Data banks tidak ditemukan.')
@@ -91,13 +90,6 @@ function DialogEditBanks({
       return
     }
 
-    if (!normalizedCode) {
-      setFieldErrors({
-        code: 'Kode banks wajib diisi.',
-      })
-      return
-    }
-
     setFieldErrors({})
     setSubmitError('')
     setIsSubmitting(true)
@@ -105,7 +97,7 @@ function DialogEditBanks({
     try {
       const response = await api.banks.update(banksId, {
         name: normalizedName,
-        code: normalizedCode,
+        code: resolvedBanks.code,
       })
 
       await onUpdated?.(response)
@@ -160,14 +152,12 @@ function DialogEditBanks({
                         error={fieldErrors.name}
                         onChange={(event) => updateValue('name', event.target.value)}
                       />
-                    <TextField
+                      <TextField
                         label="Banks Code"
                         value={formValues.code}
-                        placeholder="Input Banks Bane"
                         leftIcon={Users01}
-                        required
-                        error={fieldErrors.code}
-                        onChange={(event) => updateValue('code', event.target.value)}
+                        disabled
+                        helperText="Kode dibuat otomatis dan tidak dapat diubah."
                       />
                     </div>
                   </div>

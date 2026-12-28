@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import api from '../../../../services/api.js';
 import DataTableVendorBanks from '../../../../components/table/master-table/vendor-banks/DataTableVendorBanks.jsx';
+import SearchFrp from '../../../../mobile/search-mobile/SearchFrp.jsx';
+import ButtonFilterFrp from '../../../../components/button/button-frp/ButtonFilterFrp.jsx';
+import VendorMasterFilter from '../VendorMasterFilter.jsx';
 
 // Button Vendor Banks
 import Switch from '../../../../components/forms/Switch.jsx';
@@ -9,6 +12,44 @@ import ButtonCreateVendorBanks from '../../../../components/button/button-vendor
 
 // Dialog Vendor Banks
 import DialogEditVendorBanks from '../../../../components/Dialog/dialog-vendor-banks/DialogEditVendorBanks.jsx';
+
+const initialFilters = { is_active: '', bank_id: '', is_primary: '' }
+
+const statusFilterField = {
+  name: 'is_active',
+  label: 'Status',
+  allLabel: 'All Status',
+  options: [
+    { value: '1', label: 'Aktif' },
+    { value: '0', label: 'Nonaktif' },
+  ],
+}
+
+const primaryFilterField = {
+  name: 'is_primary',
+  label: 'Primary',
+  allLabel: 'All Primary',
+  options: [
+    { value: '1', label: 'Primary' },
+    { value: '0', label: 'Secondary' },
+  ],
+}
+
+const BANK_PAGE_SIZE = 100
+
+async function fetchAllBanks(options) {
+  const banks = []
+
+  for (let page = 1; ; page += 1) {
+    const response = await api.banks.list({ page, limit: BANK_PAGE_SIZE }, options)
+
+    banks.push(...getRowsFromResponse(response))
+
+    if (page >= (Number(response?.meta?.totalPages) || 1)) {
+      return banks
+    }
+  }
+}
 
 function getRowsFromResponse(response) {
   if (Array.isArray(response)) {
@@ -75,6 +116,10 @@ function VendorBanksPage(props) {
   const outletContext = useOutletContext() ?? {}
   const activePage = props.activePage ?? outletContext.activePage
   const searchQuery = props.searchQuery ?? outletContext.searchQuery ?? ''
+  const baseSearchProps = props.searchProps ?? outletContext.searchProps
+  const searchProps = baseSearchProps
+    ? { ...baseSearchProps, placeholder: 'Cari vendor, bank...', ariaLabel: 'Cari vendor banks' }
+    : undefined
   const pageTitle = activePage?.title ?? 'Vendor Banks Account'
   const pageEyebrow = activePage?.eyebrow ?? 'Master Data'
   const [vendorBanks, setVendorBanks] = useState([])
@@ -83,7 +128,37 @@ function VendorBanksPage(props) {
   const [updatingStatusIds, setUpdatingStatusIds] = useState(() => new Set())
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
+  const [isFilterOpen, setIsFilterOpen] = useState(false)
+  const [filters, setFilters] = useState(initialFilters)
+  const [bankOptions, setBankOptions] = useState([])
   const [selectedVendorBanks, setSelectedVendorBanks] = useState(null)
+
+  const hasActiveFilter = Object.values(filters).some((value) => value !== '')
+  const filterFields = [
+    statusFilterField,
+    { name: 'bank_id', label: 'Bank', allLabel: 'All Bank', options: bankOptions },
+    primaryFilterField,
+  ]
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadBankOptions() {
+      try {
+        const banks = await fetchAllBanks({ signal: controller.signal })
+
+        setBankOptions(banks.map((bank) => ({ value: String(bank.id), label: bank.name })))
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setErrorMessage(error.message || 'Gagal memuat pilihan bank.')
+        }
+      }
+    }
+
+    loadBankOptions()
+
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -98,6 +173,7 @@ function VendorBanksPage(props) {
             page: 1,
             limit: 100,
             q: searchQuery,
+            ...filters,
           },
           {
             signal: controller.signal,
@@ -122,7 +198,18 @@ function VendorBanksPage(props) {
     loadVendorBanks()
 
     return () => controller.abort()
-  }, [searchQuery, reloadToken])
+  }, [searchQuery, filters, reloadToken])
+
+  const updateFilter = (filterName, value) => {
+    setFilters((currentFilters) => ({ ...currentFilters, [filterName]: value }))
+  }
+
+  // Baris yang diubah bisa tidak lagi cocok dengan filter aktif, jadi muat ulang dari server.
+  const reloadFilteredRows = () => {
+    if (hasActiveFilter) {
+      setReloadToken((currentValue) => currentValue + 1)
+    }
+  }
 
   const handleVendorBanksCreated = () => {
     setReloadToken((currentValue) => currentValue + 1)
@@ -149,6 +236,7 @@ function VendorBanksPage(props) {
       setReloadToken((currentValue) => currentValue + 1)
     }
 
+    reloadFilteredRows()
     closeEditDialog()
   }
 
@@ -177,6 +265,8 @@ function VendorBanksPage(props) {
           updateVendorBanksStatus(currentVendorBanks, vendorBanksId, normalizedIsActive, updatedVendorBanks),
         )
       }
+
+      reloadFilteredRows()
     } catch (error) {
       setVendorBanks((currentVendorBanks) =>
         currentVendorBanks.map((currentVendorBanks) =>
@@ -195,7 +285,12 @@ function VendorBanksPage(props) {
 
   const emptyMessage = isLoading
     ? 'Memuat data Vendor Banks...'
-    : errorMessage || (searchQuery ? 'Data tidak ditemukan. Coba pakai kata kunci lain.' : 'Belum ada data.')
+    : errorMessage ||
+      (hasActiveFilter
+        ? 'Data tidak ditemukan untuk filter yang dipilih.'
+        : searchQuery
+          ? 'Data tidak ditemukan. Coba pakai kata kunci lain.'
+          : 'Belum ada data.')
 
   return (
     <section
@@ -208,9 +303,26 @@ function VendorBanksPage(props) {
           <h1 className="dashboard-panel__title">{pageTitle}</h1>
         </div>
 
-        <div className="users-table-card__actions">
+        <div className="users-table-card__actions" style={{ alignItems: 'center', flexWrap: 'nowrap' }}>
+          <SearchFrp searchProps={searchProps} variant="desktop" />
+          <ButtonFilterFrp
+            label={isFilterOpen ? 'Tutup filter' : 'Buka filter'}
+            dialogId="vendor-banks-filter"
+            dialogLabel="Filter Vendor Banks"
+            isOpen={isFilterOpen}
+            isActive={hasActiveFilter}
+            onClose={() => setIsFilterOpen(false)}
+            onClick={() => setIsFilterOpen((isOpen) => !isOpen)}
+          >
+            <VendorMasterFilter
+              fields={filterFields}
+              filters={filters}
+              isActive={hasActiveFilter}
+              onFilterChange={updateFilter}
+              onReset={() => setFilters(initialFilters)}
+            />
+          </ButtonFilterFrp>
           <ButtonCreateVendorBanks
-            variant="create"
             dialogProps={{
               onCreated: handleVendorBanksCreated,
             }}
@@ -219,6 +331,8 @@ function VendorBanksPage(props) {
           </ButtonCreateVendorBanks>
         </div>
       </div>
+
+      <SearchFrp searchProps={searchProps} />
 
       <DataTableVendorBanks
         rows={vendorBanks}

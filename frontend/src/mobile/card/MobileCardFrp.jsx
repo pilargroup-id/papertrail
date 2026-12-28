@@ -12,6 +12,7 @@ function createMobileCardFrp({
   getFrpStatusLabel,
   getFrpStatusVariant,
   onMoreInfo,
+  showRejectedReason = false,
 } = {}) {
   return {
     className: 'frp-mobile-card',
@@ -66,6 +67,12 @@ function createMobileCardFrp({
           typeof formatDateTime === 'function'
             ? formatDateTime(frp?.payment_date)
             : getDisplayValue(frp?.payment_date),
+      },
+      {
+        key: 'rejectedReason',
+        label: 'Rejected Reason',
+        hidden: (frp) => !showRejectedReason || !frp?.rejected_reason,
+        value: (frp) => getDisplayValue(frp?.rejected_reason),
       },
     ],
     sections: [

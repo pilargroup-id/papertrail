@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import api from '../../../../services/api.js';
 import DataTableBanks from '../../../../components/table/master-table/banks/DataTableBanks.jsx';
+import SearchFrp from '../../../../mobile/search-mobile/SearchFrp.jsx';
+import ButtonFilterFrp from '../../../../components/button/button-frp/ButtonFilterFrp.jsx';
+import VendorMasterFilter from '../VendorMasterFilter.jsx';
 
 // Button Banks
 import Switch from '../../../../components/forms/Switch.jsx';
@@ -9,6 +12,20 @@ import ButtonCreateBanks from '../../../../components/button/button-banks/Button
 
 // Dialog ba
 import DialogEditBanks from '../../../../components/Dialog/dialog-banks/DialogEditBanks.jsx';
+
+const initialFilters = { is_active: '' }
+
+const filterFields = [
+  {
+    name: 'is_active',
+    label: 'Status',
+    allLabel: 'All Status',
+    options: [
+      { value: '1', label: 'Aktif' },
+      { value: '0', label: 'Nonaktif' },
+    ],
+  },
+]
 
 function getRowsFromResponse(response) {
   if (Array.isArray(response)) {
@@ -75,6 +92,10 @@ function BanksPage(props) {
   const outletContext = useOutletContext() ?? {}
   const activePage = props.activePage ?? outletContext.activePage
   const searchQuery = props.searchQuery ?? outletContext.searchQuery ?? ''
+  const baseSearchProps = props.searchProps ?? outletContext.searchProps
+  const searchProps = baseSearchProps
+    ? { ...baseSearchProps, placeholder: 'Cari kode, nama bank...', ariaLabel: 'Cari banks' }
+    : undefined
   const pageTitle = activePage?.title ?? 'Banks'
   const pageEyebrow = activePage?.eyebrow ?? 'Master Data'
   const [banks, setBanks] = useState([])
@@ -83,7 +104,11 @@ function BanksPage(props) {
   const [updatingStatusIds, setUpdatingStatusIds] = useState(() => new Set())
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
+  const [isFilterOpen, setIsFilterOpen] = useState(false)
+  const [filters, setFilters] = useState(initialFilters)
   const [selectedBanks, setSelectedBanks] = useState(null)
+
+  const hasActiveFilter = Object.values(filters).some((value) => value !== '')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -98,6 +123,7 @@ function BanksPage(props) {
             page: 1,
             limit: 100,
             q: searchQuery,
+            ...filters,
           },
           {
             signal: controller.signal,
@@ -122,7 +148,18 @@ function BanksPage(props) {
     loadBanks()
 
     return () => controller.abort()
-  }, [searchQuery, reloadToken])
+  }, [searchQuery, filters, reloadToken])
+
+  const updateFilter = (filterName, value) => {
+    setFilters((currentFilters) => ({ ...currentFilters, [filterName]: value }))
+  }
+
+  // Baris yang diubah bisa tidak lagi cocok dengan filter aktif, jadi muat ulang dari server.
+  const reloadFilteredRows = () => {
+    if (hasActiveFilter) {
+      setReloadToken((currentValue) => currentValue + 1)
+    }
+  }
 
   const handleBanksCreated = () => {
     setReloadToken((currentValue) => currentValue + 1)
@@ -149,6 +186,7 @@ function BanksPage(props) {
       setReloadToken((currentValue) => currentValue + 1)
     }
 
+    reloadFilteredRows()
     closeEditDialog()
   }
 
@@ -177,6 +215,8 @@ function BanksPage(props) {
           updateBanksStatus(currentBanks, banksId, normalizedIsActive, updatedBanks),
         )
       }
+
+      reloadFilteredRows()
     } catch (error) {
       setBanks((currentBanks) =>
         currentBanks.map((currentBanks) =>
@@ -196,7 +236,12 @@ function BanksPage(props) {
 
   const emptyMessage = isLoading
     ? 'Memuat data banks...'
-    : errorMessage || (searchQuery ? 'Data tidak ditemukan. Coba pakai kata kunci lain.' : 'Belum ada data.')
+    : errorMessage ||
+      (hasActiveFilter
+        ? 'Data tidak ditemukan untuk filter yang dipilih.'
+        : searchQuery
+          ? 'Data tidak ditemukan. Coba pakai kata kunci lain.'
+          : 'Belum ada data.')
 
   return (
     <section
@@ -209,9 +254,26 @@ function BanksPage(props) {
           <h1 className="dashboard-panel__title">{pageTitle}</h1>
         </div>
 
-        <div className="users-table-card__actions">
+        <div className="users-table-card__actions" style={{ alignItems: 'center', flexWrap: 'nowrap' }}>
+          <SearchFrp searchProps={searchProps} variant="desktop" />
+          <ButtonFilterFrp
+            label={isFilterOpen ? 'Tutup filter' : 'Buka filter'}
+            dialogId="banks-filter"
+            dialogLabel="Filter Banks"
+            isOpen={isFilterOpen}
+            isActive={hasActiveFilter}
+            onClose={() => setIsFilterOpen(false)}
+            onClick={() => setIsFilterOpen((isOpen) => !isOpen)}
+          >
+            <VendorMasterFilter
+              fields={filterFields}
+              filters={filters}
+              isActive={hasActiveFilter}
+              onFilterChange={updateFilter}
+              onReset={() => setFilters(initialFilters)}
+            />
+          </ButtonFilterFrp>
           <ButtonCreateBanks
-            variant="create"
             dialogProps={{
               onCreated: handleBanksCreated,
             }}
@@ -220,6 +282,8 @@ function BanksPage(props) {
           </ButtonCreateBanks>
         </div>
       </div>
+
+      <SearchFrp searchProps={searchProps} />
 
       <DataTableBanks
         rows={banks}

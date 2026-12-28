@@ -400,9 +400,24 @@ const columnsDataTableRp = [{
   },
 ]
 
+const rejectedReasonColumn = {
+  key: 'rejectedReason',
+  header: 'Rejected Reason',
+  accessor: (rp) => rp?.rejected_reason || '-',
+  sortAccessor: 'rejected_reason',
+  cellClassName: 'frp-table__description-cell',
+  minWidth: 200,
+}
+
+// Kolom untuk halaman History: alasan penolakan tampil tepat setelah Status.
+const columnsWithRejectedReason = columnsDataTableRp.flatMap((column) =>
+  column.key === 'status' ? [column, rejectedReasonColumn] : [column],
+)
+
 function DataTableRp({
   rows = [],
-  columns = columnsDataTableRp,
+  showRejectedReason = false,
+  columns = showRejectedReason ? columnsWithRejectedReason : columnsDataTableRp,
   actions,
   getRowId = (rp, index) => rp?.id ?? index,
   tableLabel = 'RP table',
@@ -439,6 +454,7 @@ function DataTableRp({
     getFrpStatusLabel,
     getFrpStatusVariant,
     onMoreInfo: mobileCard?.onMoreInfo,
+    showRejectedReason,
   })
   const baseMobileCard =
     mobileCard === false

@@ -5,6 +5,7 @@ function DataTableHistoryFrp({ rows = [], ...props }) {
   return (
     <DataTableFrp
       rows={rows}
+      showRejectedReason
       tableLabel="History FRP table"
       emptyMessage="Belum ada riwayat FRP."
       pagination={{

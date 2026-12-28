@@ -21,28 +21,28 @@ function TabsInformation({ rpDetail }) {
       value: getRpFrpNumberDisplay(rpDetail) || 'Belum dibuat FRP',
     },
     {
-      label: 'Request By',
+      label: 'Diminta Oleh',
       value: getFirstValue(
         rpDetail,
         ['requested_by_name', 'request_by_name', 'request_by', 'created_by_name', 'created_by'],
       ),
     },
     {
-      label: 'Company',
+      label: 'Perusahaan',
       value: [
         getFirstValue(rpDetail, ['company_code_snapshot', 'company_code'], ''),
         getFirstValue(rpDetail, ['company_name_snapshot', 'company_name'], ''),
       ].filter(Boolean).join(' - ') || '-',
     },
     {
-      label: 'Division',
+      label: 'Divisi',
       value: [
         getFirstValue(rpDetail, ['department_code_snapshot', 'department_code'], ''),
         getFirstValue(rpDetail, ['department_name_snapshot', 'department_name'], ''),
       ].filter(Boolean).join(' - ') || '-',
     },
     {
-      label: 'RP Date',
+      label: 'Tanggal Dibutuhkan',
       value: formatDateValue(getFirstValue(rpDetail, ['date_required', 'dateRequired'], '')),
     },
     {
@@ -54,15 +54,15 @@ function TabsInformation({ rpDetail }) {
       value: formatRupiah(getFirstValue(rpDetail, ['total_amount', 'totalAmount'], '')),
     },
     {
-      label: 'Created At',
+      label: 'Dibuat',
       value: formatDateTime(getFirstValue(rpDetail, ['created_at', 'createdAt'], '')),
     },
     {
-      label: 'Updated At',
+      label: 'Diupdate',
       value: formatDateTime(getFirstValue(rpDetail, ['updated_at', 'updatedAt'], '')),
     },
     {
-      label: 'Description',
+      label: 'Deskripsi',
       value: getFirstValue(rpDetail, ['description']),
       fullWidth: true,
     },
