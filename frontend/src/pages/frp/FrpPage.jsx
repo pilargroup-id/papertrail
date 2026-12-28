@@ -7,6 +7,7 @@ import {
   canCurrentUserApproveFrp,
   canCurrentUserEditFrp,
   canCurrentUserRejectFrp,
+  isFrpAwaitingCurrentUser,
 } from '../../components/table/frp/frp-button-access.js';
 import FrpFilter from './FrpFilter.jsx'
 // Button Frp
@@ -193,14 +194,14 @@ function FrpPage(props) {
   const searchProps = props.searchProps ?? outletContext.searchProps
   const currentUser = props.currentUser ?? outletContext.currentUser ?? null
   const setMobileHeaderHidden = props.setMobileHeaderHidden ?? outletContext.setMobileHeaderHidden
-  const mobileFrpStatusFilter =
-    props.mobileFrpStatusFilter ??
-    outletContext.mobileFrpStatusFilter ??
-    FRP_MOBILE_STATUS_ALL
   const isAuthLoading = props.isAuthLoading ?? outletContext.isAuthLoading ?? false
   const shouldLoadFrp = !isAuthLoading && Boolean(currentUser)
   const view = props.view === FRP_VIEW_HISTORY ? FRP_VIEW_HISTORY : FRP_VIEW_ACTIVE
   const isHistoryView = view === FRP_VIEW_HISTORY
+  // Tab status mobile hanya ada di History FRP; pilihannya tidak boleh terbawa ke halaman FRP.
+  const mobileFrpStatusFilter = isHistoryView
+    ? props.mobileFrpStatusFilter ?? outletContext.mobileFrpStatusFilter ?? FRP_MOBILE_STATUS_ALL
+    : FRP_MOBILE_STATUS_ALL
   const FrpTable = isHistoryView ? DataTableHistoryFrp : DataTableFrp
   const activePageTitle = activePage?.title
   const pageTitle = activePageTitle && !['Page1', 'Page 1'].includes(activePageTitle) ? activePageTitle : 'FRP'
@@ -623,7 +624,7 @@ function FrpPage(props) {
         ? 'Data tidak ditemukan. Coba pakai kata kunci lain.'
         : isHistoryView
           ? 'Belum ada riwayat FRP.'
-          : 'Belum ada data.'))
+          : 'Tidak ada FRP yang perlu diproses.'))
   const requestByFilterOptions = useMemo(
     () => getFilterOptions(frp, ['requested_by_name', 'request_by_name', 'request_by', 'created_by_name', 'created_by']),
     [frp],
@@ -639,8 +640,9 @@ function FrpPage(props) {
       frpFilters.status !== FRP_MOBILE_STATUS_ALL,
   )
   const visibleFrp = frp.filter((frpItem) => {
-    // Baris yang baru di-approve/di-reject/di-revert langsung berpindah halaman tanpa muat ulang.
-    const matchesView = FRP_VIEW_STATUSES[view].includes(getFrpStatusValue(frpItem))
+    // Halaman FRP: hanya yang perlu diproses user (atau FRP milik sendiri yang masih berjalan).
+    // Sisanya tampil di History FRP; baris yang baru diproses langsung berpindah tanpa muat ulang.
+    const matchesView = isFrpAwaitingCurrentUser(frpItem, currentUser) !== isHistoryView
     const matchesMobileStatus =
       mobileFrpStatusFilter === FRP_MOBILE_STATUS_ALL ||
       getFrpStatusValue(frpItem) === mobileFrpStatusFilter

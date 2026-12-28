@@ -6269,6 +6269,38 @@ table.users-table {
   width: min(100%, 1400px);
 }
 
+.entity-form-popup.entity-form-popup--vendor > form {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh / var(--app-zoom-scale, 1) - 48px);
+}
+
+.entity-form-popup.entity-form-popup--vendor .dashboard-popup__body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.entity-form-popup.entity-form-popup--vendor .form-dropdown {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.entity-form-popup.entity-form-popup--vendor .dashboard-popup__actions {
+  padding-top: 1rem;
+  border-top: 1px solid rgba(26, 42, 87, 0.08);
+}
+
+.entity-form-popup__error {
+  margin: 1rem 0 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid rgba(217, 45, 32, 0.2);
+  border-radius: 12px;
+  background: rgba(217, 45, 32, 0.06);
+  color: #b42318;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
 .entity-form-popup.entity-form-popup--budget .dashboard-popup__body {
   max-height: min(76vh, 680px);
   overflow-y: auto;
@@ -9579,6 +9611,13 @@ table.users-table {
      from getBoundingClientRect(), i.e. already real screen pixels, so
      without this reset the inherited zoom would scale them a second time. */
   zoom: calc(1 / var(--app-zoom-scale));
+}
+
+.form-dropdown__menu--inline {
+  position: static;
+  z-index: auto;
+  max-height: 220px;
+  box-shadow: none;
 }
 
 .form-dropdown__item {

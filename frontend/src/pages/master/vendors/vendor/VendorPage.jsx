@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
+import Alert from '@mui/material/Alert';
 import { useOutletContext } from 'react-router-dom';
 import api from '../../../../services/api.js';
 import DialogEditVendor from '../../../../components/Dialog/dialog-vendor/DialogEditVendor.jsx';
+import SearchFrp from '../../../../mobile/search-mobile/SearchFrp.jsx';
 import DataTableVendor from '../../../../components/table/master-table/vendor/DataTableVendor.jsx';
 
 // Button Vendor
 import Switch from '../../../../components/forms/Switch.jsx';
 import ButtonCreateVendor from '../../../../components/button/button-vendor/ButtonCreateVendor.jsx';
+import ButtonImportVendor from '../../../../components/button/button-vendor/ButtonImportVendor.jsx';
 
 
 
@@ -75,11 +78,16 @@ function VendorPage(props) {
   const outletContext = useOutletContext() ?? {}
   const activePage = props.activePage ?? outletContext.activePage
   const searchQuery = props.searchQuery ?? outletContext.searchQuery ?? ''
+  const baseSearchProps = props.searchProps ?? outletContext.searchProps
+  const searchProps = baseSearchProps
+    ? { ...baseSearchProps, placeholder: 'Cari nama vendor...', ariaLabel: 'Cari vendor' }
+    : undefined
   const pageTitle = activePage?.title ?? 'Vendor'
   const pageEyebrow = activePage?.eyebrow ?? 'Master Data'
   const [vendors, setVendors] = useState([])
   const [isLoading, setIsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
+  const [successMessage, setSuccessMessage] = useState('')
   const [updatingStatusIds, setUpdatingStatusIds] = useState(() => new Set())
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
@@ -125,6 +133,17 @@ function VendorPage(props) {
   }, [searchQuery, reloadToken])
 
   const handleVendorCreated = () => {
+    setReloadToken((currentValue) => currentValue + 1)
+  }
+
+  const handleImportCompleted = ({ created = 0, updated = 0, skipped = 0 } = {}) => {
+    const summary = [
+      `${created} data ditambahkan`,
+      updated ? `${updated} diperbarui` : '',
+      skipped ? `${skipped} dilewati` : '',
+    ].filter(Boolean)
+
+    setSuccessMessage(`Import vendor berhasil: ${summary.join(', ')}.`)
     setReloadToken((currentValue) => currentValue + 1)
   }
 
@@ -209,9 +228,14 @@ function VendorPage(props) {
           <h1 className="dashboard-panel__title">{pageTitle}</h1>
         </div>
 
-        <div className="users-table-card__actions">
+        <div className="users-table-card__actions" style={{ alignItems: 'center', flexWrap: 'nowrap' }}>
+          <SearchFrp searchProps={searchProps} variant="desktop" />
+          <ButtonImportVendor
+            onClick={() => setSuccessMessage('')}
+            onImported={handleImportCompleted}
+          />
           <ButtonCreateVendor
-            variant="create"
+            onClick={() => setSuccessMessage('')}
             dialogProps={{
               onCreated: handleVendorCreated,
             }}
@@ -220,6 +244,14 @@ function VendorPage(props) {
           </ButtonCreateVendor>
         </div>
       </div>
+
+      <SearchFrp searchProps={searchProps} />
+
+      {successMessage && (
+        <Alert severity="success" role="status" onClose={() => setSuccessMessage('')}>
+          {successMessage}
+        </Alert>
+      )}
 
       <DataTableVendor
         rows={vendors}

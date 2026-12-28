@@ -1,6 +1,6 @@
 import DataTableFrp from './DataTableFrp.jsx'
 
-// Tabel History FRP: FRP yang sudah di-approve atau di-reject. Kolom dan tombol aksi mengikuti DataTableFrp.
+// Tabel History FRP: FRP yang sudah diproses atau masih menunggu orang lain. Kolom dan tombol aksi mengikuti DataTableFrp.
 function DataTableHistoryFrp({ rows = [], ...props }) {
   return (
     <DataTableFrp

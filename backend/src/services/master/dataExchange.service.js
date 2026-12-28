@@ -6,6 +6,7 @@ const BudgetImport = require('./budgetImport.service');
 const BudgetImportPermission = require('./budgetImportPermission.service');
 const BudgetCode = require('./budgetCode.service');
 const CompanyAccess = require('./vendorCompany.service');
+const VendorImport = require('./vendorImport.service');
 const {randomUUID}=require('crypto');
 
 // Fixed allowlist. Never interpolate client-selected table or column identifiers.
@@ -21,6 +22,13 @@ const SHEETS = {
   ExchangeRates: {table:'currency_exchange_rates',permission:'MASTER_CURRENCY',fields:['id','currency_code','base_currency_code','rate_date','rate_type','buy_rate','sell_rate','middle_rate','source_name','source_url','fetched_at','is_active'],key:['currency_code','base_currency_code','rate_date','rate_type']},
 };
 const GROUPS = {vendor_banking:['Vendors','Banks','VendorCompanies','VendorBankAccounts'],budget:['BudgetTypes','Budgets','BudgetAccessRules'],currency:['Currencies','ExchangeRates']};
+// id dibuat otomatis oleh database, jadi tidak ditampilkan di template (export tetap memuat id).
+const TEMPLATE_WITHOUT_ID=new Set(['Vendors','VendorCompanies']);
+function templateFields(name,fields) {
+  if(name==='Budgets')return BudgetImport.TEMPLATE_FIELDS.filter(f=>fields.includes(f));
+  const visible=TEMPLATE_WITHOUT_ID.has(name)?fields.filter(f=>f!=='id'):fields;
+  return name==='Vendors'?[...visible,VendorImport.COMPANY_COLUMN]:visible;
+}
 function fail(message,statusCode=400) {const e=new Error(message);e.statusCode=statusCode;throw e;}
 function choose(group,sheet=null) {
   if(!Object.prototype.hasOwnProperty.call(GROUPS,group))fail('Unknown data exchange group');
@@ -61,7 +69,7 @@ async function parseUpload(file,group,sheetName=null) {
   for(const name of present) {
     const sheet=wb.getWorksheet(name),schema=validName(name);
     const headers=sheet.getRow(1).values.slice(1).map(v=>String(v||'').trim());
-    if(headers.some(h=>h && !schema.fields.includes(h)))fail(`Unknown column in ${name}`);
+    if(headers.some(h=>h && !schema.fields.includes(h) && !(name==='Vendors' && h===VendorImport.COMPANY_COLUMN)))fail(`Unknown column in ${name}`);
     if(new Set(headers.filter(Boolean)).size!==headers.filter(Boolean).length)fail(`Duplicate column in ${name}`);
     if(headers.length===0)fail(`Missing headers in ${name}`);
     const entries=[];
@@ -89,6 +97,7 @@ async function prepareRows(conn,sheets,infos,budgetRefs,mode) {
   const info=infos.get(sheet.name);
   for(const entry of sheet.entries) {
    const data={...entry.data},prefix=`${sheet.name} row ${entry.excel_row}`;
+   const companyIds=sheet.name==='Vendors'?VendorImport.takeCompanyIds(data):undefined;
    for(const key of Object.keys(data))if(!info.fields.includes(key))errors.push(`${prefix}: unknown database column ${key}`);
    let old=null;
    if(sheet.name==='Budgets') {
@@ -118,7 +127,7 @@ async function prepareRows(conn,sheets,infos,budgetRefs,mode) {
     const current=await lookupExisting(conn,sheet.schema,data);
     if(!current){for(const required of info.required)if(data[required]===undefined||data[required]===null)errors.push(`${prefix}: ${required} required for new row`);}
    }
-   prepared.push({name:sheet.name,table:sheet.schema.table,row:entry.excel_row,data});
+   prepared.push({name:sheet.name,table:sheet.schema.table,row:entry.excel_row,data,companyIds});
   }
  }
  return {prepared,errors};
@@ -152,8 +161,11 @@ async function preflight(file,group,mode,req,sheetName=null) {
           if (links.length && !links.some(x=>assignedCompanies.has(String(x.company_id)))) errors.push(`VendorCompanies row ${item.row}: vendor di luar scope company user`);
         }
       }
-      if (item.name === 'Vendors' || item.name === 'VendorBankAccounts') {
-        const vendorId = item.name === 'Vendors' ? item.data.id : item.data.vendor_id;
+      if (item.name === 'Vendors') {
+        errors.push(...await VendorImport.validateRow(conn, item, await lookupExisting(conn, SHEETS.Vendors, item.data), req.user));
+      }
+      if (item.name === 'VendorBankAccounts') {
+        const vendorId = item.data.vendor_id;
         if (vendorId) {
           const [links] = await conn.query('SELECT company_id FROM master_vendor_companies WHERE vendor_id=?',[vendorId]);
           if (links.length && !links.some(x=>assignedCompanies.has(String(x.company_id)))) errors.push(`${item.name} row ${item.row}: vendor di luar scope company user`);
@@ -184,7 +196,7 @@ async function buildWorkbook(group,req,template=false,sheetName=null) {
   try {
     for(const name of names){
       const schema=validName(name),info=await schemaInfo(conn,schema);
-      const cols=template&&name==='Budgets'?BudgetImport.TEMPLATE_FIELDS.filter(f=>info.fields.includes(f)):info.fields;const ws=wb.addWorksheet(name);ws.addRow(cols);ws.getRow(1).font={bold:true};ws.views=[{state:'frozen',ySplit:1}];
+      const cols=template?templateFields(name,info.fields):info.fields;const ws=wb.addWorksheet(name);ws.addRow(cols);ws.getRow(1).font={bold:true};ws.views=[{state:'frozen',ySplit:1}];
       cols.forEach((c,i)=>ws.getColumn(i+1).width=Math.min(Math.max(c.length+4,16),36));
       if(!template){
         const scope = CompanyAccess.allowedCompanies(req.user);
@@ -205,6 +217,7 @@ async function buildWorkbook(group,req,template=false,sheetName=null) {
         for(const r of rows)ws.addRow(cols.map(c=>r[c]));
       }
     }
+    if(template&&names.length===1&&names[0]==='Vendors')VendorImport.addGuideSheets(wb,req.user);
     if(template&&names.length===1&&names[0]==='Budgets')BudgetImport.addGuideSheets(wb,await BudgetImport.loadReferences(req,conn));
   }finally{conn.release();}
   return Buffer.from(await wb.xlsx.writeBuffer());
@@ -248,6 +261,15 @@ async function importWorkbook(file,group,mode,req,sheetName=null) {
       if(!allowed.has(String(existing.company_id)) || String(existing.vendor_id)!==String(data.vendor_id) || String(existing.company_id)!==String(data.company_id))
         fail(`VendorCompanies row ${entry.row}: tidak boleh mengubah referensi company/vendor via id`,403);
    }
+   const logVendorLink=(vendorId,companies)=>ActivityLogService.createActivityLog(conn,{req,module:'MASTER',entityType:'master_vendor_companies',entityId:vendorId,action:'IMPORT_CREATE',description:`Import link vendor ${data.name||existing?.name} to company`,newValues:companies,metadata:{batch_id:batchId,file_name:file.originalname,sheet:entry.name,excel_row:entry.row}});
+   let companiesAdded=false;
+   if(entry.name==='Vendors' && existing && mode==='UPSERT' && entry.companyIds.length) {
+      // Vendor milik company lain tetap ditolak; vendor tanpa relasi boleh dihubungkan lewat company_ids eksplisit.
+      const errors=await VendorImport.validateRow(conn,entry,existing,req.user);
+      if(errors.length)fail(errors[0],403);
+      const added=await VendorImport.addCompanies(conn,existing.id,entry.companyIds,req.user);
+      if(added.length){companiesAdded=true;await logVendorLink(existing.id,added);}
+   }
    if(['Vendors','VendorBankAccounts'].includes(entry.name) && existing) {
       const id = entry.name==='Vendors' ? existing.id : existing.vendor_id;
       const allowed=[...CompanyAccess.allowedCompanies(req.user).keys()];
@@ -284,15 +306,21 @@ async function importWorkbook(file,group,mode,req,sheetName=null) {
     }
    } else {
     const columns=Object.keys(data),values=Object.values(data);if(!columns.length){skipped++;continue;}
-    if(existing){const changes=changesFor(existing,data);if(!Object.keys(changes).length){skipped++;continue;}
-      const cols=columns.filter(c=>c!=='id'&&!schema.key.includes(c));if(!cols.length){skipped++;continue;}
+    if(existing){const changes=changesFor(existing,data);if(!Object.keys(changes).length){if(companiesAdded)applied++;else skipped++;continue;}
+      const cols=columns.filter(c=>c!=='id'&&!schema.key.includes(c));if(!cols.length){if(companiesAdded)applied++;else skipped++;continue;}
       for(const field of Object.keys(changes))if(!cols.includes(field))delete changes[field];
-      if(!Object.keys(changes).length){skipped++;continue;}
+      if(!Object.keys(changes).length){if(companiesAdded)applied++;else skipped++;continue;}
       await conn.query(`UPDATE \`${entry.table}\` SET ${cols.map(c=>`\`${c}\`=?`).join(',')} WHERE id=?`,[...cols.map(c=>data[c]),existing.id]);
       await ActivityLogService.createActivityLog(conn,{req,module:'MASTER',entityType:entry.table,entityId:existing.id,action:'IMPORT_UPDATE',description:`Import update ${entry.name}`,oldValues:Object.fromEntries(Object.entries(changes).map(([k,v])=>[k,v.from])),newValues:Object.fromEntries(Object.entries(changes).map(([k,v])=>[k,v.to])),metadata:{batch_id:batchId,file_name:file.originalname,sheet:entry.name,excel_row:entry.row}});
     }else{
       const [inserted]=await conn.query(`INSERT INTO \`${entry.table}\` (${columns.map(c=>`\`${c}\``).join(',')}) VALUES (${columns.map(()=>'?').join(',')})`,values);
       await ActivityLogService.createActivityLog(conn,{req,module:'MASTER',entityType:entry.table,entityId:inserted.insertId,action:'IMPORT_CREATE',description:`Import create ${entry.name}`,newValues:data,metadata:{batch_id:batchId,file_name:file.originalname,sheet:entry.name,excel_row:entry.row}});
+      if(entry.name==='Vendors') {
+        // Tanpa relasi company, vendor baru tidak tampil di daftar dan tidak bisa dipilih di FRP/RP.
+        const vendorId=data.id||inserted.insertId;
+        const companyIds=entry.companyIds.length?entry.companyIds:[String(req.user.company_id||'')];
+        await logVendorLink(vendorId,await VendorImport.addCompanies(conn,vendorId,companyIds,req.user));
+      }
     }
    }
    applied++;

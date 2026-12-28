@@ -33,6 +33,8 @@ function DropdownCheckBox({
   hideSearch = false,
   className = '',
   maxVisibleValues = 2,
+  // Opsional: menu dirender di dalam alur layout (mendorong konten di bawahnya), bukan melayang.
+  inlineMenu = false,
   onChange,
 }) {
   const generatedId = useId()
@@ -76,15 +78,19 @@ function DropdownCheckBox({
       }
     }
 
-    document.addEventListener('pointerdown', handlePointerDown)
+    // Menutup menu inline menggeser layout. Tunggu sampai click agar tombol di bawahnya
+    // tidak bergeser di antara pointerdown dan pointerup (click jadi tidak terkirim).
+    const eventName = inlineMenu ? 'click' : 'pointerdown'
+
+    document.addEventListener(eventName, handlePointerDown, inlineMenu)
 
     return () => {
-      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener(eventName, handlePointerDown, inlineMenu)
     }
-  }, [])
+  }, [inlineMenu])
 
   useEffect(() => {
-    if (!open || typeof window === 'undefined') {
+    if (!open || inlineMenu || typeof window === 'undefined') {
       return undefined
     }
 
@@ -128,7 +134,14 @@ function DropdownCheckBox({
       window.removeEventListener('resize', updateMenuPosition)
       window.removeEventListener('scroll', updateMenuPosition, true)
     }
-  }, [open])
+  }, [open, inlineMenu])
+
+  // Menu inline bisa berada di luar area scroll dialog pada layar pendek.
+  useEffect(() => {
+    if (open && inlineMenu) {
+      menuRef.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [open, inlineMenu])
 
   const selectedLabel = selectedOptions
     .slice(0, maxVisibleValues)
@@ -164,6 +177,69 @@ function DropdownCheckBox({
   ]
     .filter(Boolean)
     .join(' ')
+
+  const menu = open ? (
+    <div
+      className={`form-dropdown__menu form-dropdown__menu--${inlineMenu ? 'inline' : 'portal'}`}
+      id={menuId}
+      ref={menuRef}
+      role="listbox"
+      aria-labelledby={buttonId}
+      aria-multiselectable="true"
+      style={inlineMenu ? undefined : menuStyle}
+    >
+      {hideSearch ? null : (
+        <div className="form-dropdown__search">
+          <SearchMd className="form-dropdown__search-icon" size={17} />
+          <input
+            className="form-dropdown__search-input"
+            type="search"
+            value={query}
+            placeholder={searchPlaceholder}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+      )}
+
+      {selectedOptions.length > 0 ? (
+        <button className="form-dropdown__clear-action" type="button" onClick={() => updateSelectedValues([])}>
+          Clear selected
+        </button>
+      ) : null}
+
+      <div className="form-dropdown__items">
+        {filteredOptions.length > 0 ? (
+          filteredOptions.map((option, index) => {
+            const selected = selectedValues.includes(option.value)
+
+            return (
+              <button
+                className={`form-dropdown__item form-dropdown__item--checkbox${
+                  selected ? ' form-dropdown__item--selected' : ''
+                }`}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                disabled={option.disabled}
+                key={getOptionRenderKey(option, index)}
+                onClick={() => toggleOption(option)}
+              >
+                <span className="form-dropdown__checkbox-mark" aria-hidden="true">
+                  {selected ? <Check size={14} /> : null}
+                </span>
+                <span className="form-dropdown__item-copy">
+                  <span>{option.label}</span>
+                  {option.description ? <small>{option.description}</small> : null}
+                </span>
+              </button>
+            )
+          })
+        ) : (
+          <div className="form-dropdown__empty">{emptyMessage}</div>
+        )}
+      </div>
+    </div>
+  ) : null
 
   return (
     <div className={wrapperClassName} ref={rootRef}>
@@ -201,71 +277,8 @@ function DropdownCheckBox({
         <ChevronDown className="form-dropdown__chevron" size={18} />
       </button>
 
-      {open && typeof document !== 'undefined' && menuStyle
-        ? createPortal(
-            <div
-              className="form-dropdown__menu form-dropdown__menu--portal"
-              id={menuId}
-              ref={menuRef}
-              role="listbox"
-              aria-labelledby={buttonId}
-              aria-multiselectable="true"
-              style={menuStyle}
-            >
-              {hideSearch ? null : (
-                <div className="form-dropdown__search">
-                  <SearchMd className="form-dropdown__search-icon" size={17} />
-                  <input
-                    className="form-dropdown__search-input"
-                    type="search"
-                    value={query}
-                    placeholder={searchPlaceholder}
-                    onChange={(event) => setQuery(event.target.value)}
-                  />
-                </div>
-              )}
-
-              {selectedOptions.length > 0 ? (
-                <button className="form-dropdown__clear-action" type="button" onClick={() => updateSelectedValues([])}>
-                  Clear selected
-                </button>
-              ) : null}
-
-              <div className="form-dropdown__items">
-                {filteredOptions.length > 0 ? (
-                  filteredOptions.map((option, index) => {
-                    const selected = selectedValues.includes(option.value)
-
-                    return (
-                      <button
-                        className={`form-dropdown__item form-dropdown__item--checkbox${
-                          selected ? ' form-dropdown__item--selected' : ''
-                        }`}
-                        type="button"
-                        role="option"
-                        aria-selected={selected}
-                        disabled={option.disabled}
-                        key={getOptionRenderKey(option, index)}
-                        onClick={() => toggleOption(option)}
-                      >
-                        <span className="form-dropdown__checkbox-mark" aria-hidden="true">
-                          {selected ? <Check size={14} /> : null}
-                        </span>
-                        <span className="form-dropdown__item-copy">
-                          <span>{option.label}</span>
-                          {option.description ? <small>{option.description}</small> : null}
-                        </span>
-                      </button>
-                    )
-                  })
-                ) : (
-                  <div className="form-dropdown__empty">{emptyMessage}</div>
-                )}
-              </div>
-            </div>,
-            document.body,
-          )
-        : null}
+      {inlineMenu ? menu : null}
+      {!inlineMenu && menu && menuStyle ? createPortal(menu, document.body) : null}
 
       {message ? (
         <p className="form-control__message" id={messageId}>

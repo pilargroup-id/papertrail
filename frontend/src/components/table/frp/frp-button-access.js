@@ -381,6 +381,16 @@ export function canCurrentUserRejectFrp(frp, currentUser) {
   return canCurrentUserApproveFrp(frp, currentUser)
 }
 
+// FRP PENDING yang menunggu approval user, atau FRP milik user sendiri yang masih dalam proses.
+// Baris ini tampil di halaman FRP; sisanya (menunggu orang lain, approved, rejected) di History FRP.
+export function isFrpAwaitingCurrentUser(frp, currentUser) {
+  if (!currentUser || !isFrpPendingStatus(frp)) {
+    return false
+  }
+
+  return canCurrentUserApproveFrp(frp, currentUser) || isFrpCreatedByCurrentUser(frp, currentUser)
+}
+
 export function canCurrentUserEditFrp(frp, currentUser) {
   // FRP dari RP hanya ditinjau lewat approve/reject, tidak bisa diedit langsung.
   if (isRpSourcedFrp(frp)) {

@@ -1089,7 +1089,14 @@ function DialogCreateFrp({
   }
 
   const createVendorOption = async (name) => {
-    const response = await api.vendors.create({ name })
+    const companyId = requesterInfo.company_id
+
+    if (!companyId) {
+      throw new Error('Company dokumen tidak ditemukan. Vendor belum dapat dibuat.')
+    }
+
+    // Vendor harus terhubung ke company dokumen agar lolos validasi FRP di backend.
+    const response = await api.vendors.create({ name, company_ids: [String(companyId)] })
     const vendor = response?.data?.data ?? response?.data ?? response
     const [option] = mapVendorOptions([vendor])
 

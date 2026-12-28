@@ -309,8 +309,8 @@ export function canCurrentUserRevertRp(rp, currentUser) {
   return false
 }
 
-// RP yang masih perlu tindakan user (approve / check data / edit), atau RP milik user sendiri
-// yang masih dalam proses. Baris ini tampil di halaman RP; sisanya (sudah di-approve/di-check
+// RP yang masih perlu tindakan user (approve / check data), atau RP milik user sendiri yang
+// masih dalam proses. Hak edit user IT saja tidak dihitung sebagai perlu diproses. Baris ini tampil di halaman RP; sisanya (sudah di-approve/di-check
 // user, approved, rejected, voided) dipindah ke History RP.
 export function isRpAwaitingCurrentUser(rp, currentUser) {
   if (!currentUser) {
@@ -331,8 +331,7 @@ export function isRpAwaitingCurrentUser(rp, currentUser) {
 
   if (
     canCurrentUserApproveRp(rp, currentUser) ||
-    canCurrentUserDestinationCheckRp(rp, currentUser) ||
-    canCurrentUserEditRp(rp, currentUser)
+    canCurrentUserDestinationCheckRp(rp, currentUser)
   ) {
     return true
   }
