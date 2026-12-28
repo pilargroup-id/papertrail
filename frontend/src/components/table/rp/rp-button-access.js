@@ -1,6 +1,7 @@
 import {
   canAccessFrpButton,
   getFrpButtonAccessRole,
+  hasDepartmentClassScope,
   isCrossDepartmentDocument,
   isItStaffUser,
   isManagerUser,
@@ -66,62 +67,12 @@ function getUserDepartmentIds(user) {
   ].filter((departmentId) => departmentId !== '')
 }
 
-function getUserDepartmentContexts(user) {
-  const contexts = []
-  const primaryDepartmentId = getFirstValue(user, ['context_department_id', 'department_id', 'departmentId'], '')
-  const primaryClassDepartmentId = getFirstValue(user, ['class_department_id', 'classDepartmentId'], primaryDepartmentId)
-
-  if (primaryDepartmentId !== '') {
-    contexts.push({
-      departmentId: primaryDepartmentId,
-      classDepartmentId: primaryClassDepartmentId,
-    })
-  }
-
-  const departments = Array.isArray(user?.departments) ? user.departments : []
-
-  departments.forEach((department) => {
-    const departmentId = getFirstValue(department, ['department_id', 'departmentId', 'id'], '')
-    const classDepartmentId = getFirstValue(
-      department,
-      ['class_department_id', 'classDepartmentId', 'id'],
-      departmentId,
-    )
-
-    if (departmentId !== '') {
-      contexts.push({ departmentId, classDepartmentId })
-    }
-  })
-
-  return contexts
-}
-
 function hasScopedValue(scopeValues, value) {
   if (value === '' || scopeValues.length === 0) {
     return true
   }
 
   return scopeValues.some((scopeValue) => String(scopeValue) === String(value))
-}
-
-function hasDepartmentClassScope(user, departmentId, classDepartmentId = '') {
-  if (departmentId === '') {
-    return true
-  }
-
-  const contexts = getUserDepartmentContexts(user)
-
-  if (!contexts.length) {
-    return true
-  }
-
-  return contexts.some((context) => {
-    if (String(context.departmentId) !== String(departmentId)) {
-      return false
-    }
-
-    return classDepartmentId === '' || String(context.classDepartmentId) === String(classDepartmentId)
-  })
 }
 
 function isRpCreator(user, rp) {

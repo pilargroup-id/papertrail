@@ -111,7 +111,7 @@ function ConvertFrpFromRp(props) {
   const isAuthLoading = props.isAuthLoading ?? outletContext.isAuthLoading ?? false
   const shouldLoadRp = !isAuthLoading && Boolean(currentUser)
   const activePageTitle = activePage?.title
-  const pageTitle = activePageTitle && !['Page1', 'Page 1'].includes(activePageTitle) ? activePageTitle : 'Convert FRP from RP'
+  const pageTitle = activePageTitle && !['Page1', 'Page 1'].includes(activePageTitle) ? activePageTitle : 'Convert RP To FRP'
   const pageEyebrow = activePage?.eyebrow ?? 'Document Transaction'
   const [rp, setRp] = useState([])
   const [isLoading, setIsLoading] = useState(false)
@@ -390,7 +390,7 @@ function ConvertFrpFromRp(props) {
       <DialogCreateFrpFromRp
         key={selectedCreateFrpRp?.id ?? 'create-frp-from-rp'}
         isOpen={isCreateFrpDialogOpen}
-        title="Create FRP"
+        title="Convert RP To FRP"
         rp={selectedCreateFrpRp}
         onClose={closeCreateFrpDialog}
         onCreated={handleRpConvertedToFrp}

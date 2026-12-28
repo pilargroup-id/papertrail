@@ -65,6 +65,12 @@ export const pageDetails = {
     value: '0',
     detail: 'Daftar transaksi RP.',
   },
+  '/History/Frp': {
+    title: 'History FRP',
+    eyebrow: 'Document Transaction',
+    value: '0',
+    detail: 'Riwayat FRP yang sudah di-approve atau di-reject.',
+  },
   '/History/Rp': {
     title: 'History RP',
     eyebrow: 'Document Transaction',
@@ -72,7 +78,7 @@ export const pageDetails = {
     detail: 'Riwayat RP yang sudah diproses.',
   },
   '/rp-to-frp': {
-    title: 'Convert FRP from RP',
+    title: 'Convert RP To FRP',
     eyebrow: 'Document Transaction',
     value: '0',
     detail: 'Daftar RP approved yang siap dibuatkan FRP.',

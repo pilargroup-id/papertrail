@@ -3,6 +3,7 @@ const DRAFT_VERSION = 1
 
 export const FORM_DRAFT_KEYS = {
   FRP_CREATE: 'frp-create',
+  FRP_FROM_RP_CREATE: 'frp-from-rp-create',
   RP_CREATE: 'rp-create',
 }
 

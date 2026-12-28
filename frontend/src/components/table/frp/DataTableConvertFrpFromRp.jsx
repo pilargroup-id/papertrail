@@ -320,7 +320,7 @@ function DataTableConvertFrpFromRp({
   columns = columnsDataTableConvertFrpFromRp,
   actions,
   getRowId = (rp, index) => rp?.id ?? index,
-  tableLabel = 'Convert FRP from RP table',
+  tableLabel = 'Convert RP To FRP table',
   emptyMessage = 'Belum ada RP yang siap dibuatkan FRP.',
   onCreateFrp,
   canCreateFrp,

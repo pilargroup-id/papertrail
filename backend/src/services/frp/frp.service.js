@@ -387,12 +387,6 @@ function isFrpCreator(user = {}, frp = {}) {
   return String(frp.requested_by_user_id || '') === String(user.id || '');
 }
 
-function isCrossDepartmentFrp(frp = {}) {
-  const budgetDepartmentId = Number(frp.approval_budget_department_id || 0);
-
-  return Boolean(budgetDepartmentId) && budgetDepartmentId !== Number(frp.department_id || 0);
-}
-
 // Manager pembuat FRP (berdasarkan snapshot jabatan saat FRP dibuat).
 function isFrpRequestedByManager(frp = {}) {
   if (Number(frp.requested_by_job_level_value || 0) >= 4) {
@@ -438,12 +432,7 @@ function canApproveFrp(user = {}, frp = {}) {
     return false;
   }
 
-  // FRP yang memakai budget department lain di-approve oleh manager department budget,
-  // bukan manager department pembuat.
-  if (isCrossDepartmentFrp(frp)) {
-    return getUserDepartmentIds(user).includes(Number(frp.approval_budget_department_id));
-  }
-
+  // Approver selalu manager department pembuat, walaupun budget dan nomor FRP milik department lain.
   return userHasDepartmentClassScope(user, frp.department_id, frp.class_department_id);
 }
 

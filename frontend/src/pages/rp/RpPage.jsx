@@ -12,6 +12,7 @@ import {
 // DataTable
 import RpFilter from './RpFilter.jsx'
 import DataTableRp from '../../components/table/rp/DataTableRp.jsx';
+import DataTableHistoryRp from '../../components/table/rp/DataTableHistoryRP.jsx';
 
 // Button Frp
 import Switch from '../../components/forms/Switch.jsx';
@@ -245,6 +246,7 @@ function RpPage(props) {
   const isManager = isManagerUser(currentUser)
   const view = props.view === RP_VIEW_HISTORY ? RP_VIEW_HISTORY : RP_VIEW_ACTIVE
   const isHistoryView = view === RP_VIEW_HISTORY
+  const RpTable = isHistoryView ? DataTableHistoryRp : DataTableRp
   const activePageTitle = activePage?.title
   const pageTitle = activePageTitle && !['Page1', 'Page 1'].includes(activePageTitle) ? activePageTitle : 'RP'
   const pageEyebrow = activePage?.eyebrow ?? 'Master Data'
@@ -876,7 +878,7 @@ function RpPage(props) {
             : '',
         ].filter(Boolean).join(' ')}
       >
-        <DataTableRp
+        <RpTable
           rows={shouldLoadFrp ? visibleFrp : []}
           tableLabel={`${pageTitle} table`}
           emptyMessage={filteredEmptyMessage}

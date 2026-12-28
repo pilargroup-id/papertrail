@@ -74,22 +74,57 @@ function hasScopedValue(scopeValues, value) {
   return scopeValues.some((scopeValue) => String(scopeValue) === String(value))
 }
 
-// Jika FRP/RP memakai budget department lain, approval ada di manager department budget,
-// bukan di manager department pembuat.
-export function getApprovalDepartmentId(document) {
-  const budgetDepartmentId = getFirstValue(
-    document,
-    ['approval_budget_department_id', 'approvalBudgetDepartmentId'],
-    '',
-  )
+function getUserDepartmentContexts(user) {
+  const contexts = []
+  const primaryDepartmentId = getFirstValue(user, ['context_department_id', 'department_id', 'departmentId'], '')
+  const primaryClassDepartmentId = getFirstValue(user, ['class_department_id', 'classDepartmentId'], primaryDepartmentId)
 
-  if (budgetDepartmentId !== '') {
-    return budgetDepartmentId
+  if (primaryDepartmentId !== '') {
+    contexts.push({
+      departmentId: primaryDepartmentId,
+      classDepartmentId: primaryClassDepartmentId,
+    })
   }
 
-  return getFirstValue(document, ['department_id', 'departmentId'], '')
+  const departments = Array.isArray(user?.departments) ? user.departments : []
+
+  departments.forEach((department) => {
+    const departmentId = getFirstValue(department, ['department_id', 'departmentId', 'id'], '')
+    const classDepartmentId = getFirstValue(
+      department,
+      ['class_department_id', 'classDepartmentId', 'id'],
+      departmentId,
+    )
+
+    if (departmentId !== '') {
+      contexts.push({ departmentId, classDepartmentId })
+    }
+  })
+
+  return contexts
 }
 
+export function hasDepartmentClassScope(user, departmentId, classDepartmentId = '') {
+  if (departmentId === '') {
+    return true
+  }
+
+  const contexts = getUserDepartmentContexts(user)
+
+  if (!contexts.length) {
+    return true
+  }
+
+  return contexts.some((context) => {
+    if (String(context.departmentId) !== String(departmentId)) {
+      return false
+    }
+
+    return classDepartmentId === '' || String(context.classDepartmentId) === String(classDepartmentId)
+  })
+}
+
+// Dipakai approval RP. Approval FRP tidak bergantung pada department budget.
 export function isCrossDepartmentDocument(document) {
   const budgetDepartmentId = getFirstValue(
     document,
@@ -326,9 +361,14 @@ export function canCurrentUserApproveFrp(frp, currentUser) {
 
   const frpCompanyId = getFirstValue(frp, ['company_id', 'companyId'], '')
 
+  // Approver selalu manager divisi pembuat, walaupun budget dan nomor FRP milik divisi lain.
   return (
     hasScopedValue(getUserCompanyIds(currentUser), frpCompanyId) &&
-    hasScopedValue(getUserDepartmentIds(currentUser), getApprovalDepartmentId(frp))
+    hasDepartmentClassScope(
+      currentUser,
+      getFirstValue(frp, ['department_id', 'departmentId'], ''),
+      getFirstValue(frp, ['class_department_id', 'classDepartmentId'], ''),
+    )
   )
 }
 

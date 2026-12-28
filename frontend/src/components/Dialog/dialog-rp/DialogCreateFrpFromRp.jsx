@@ -11,7 +11,15 @@ import Typography from '@mui/material/Typography'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 
 import api from '../../../services/api.js'
+import {
+  FORM_DRAFT_KEYS,
+  clearFormDraft,
+  loadFormDraft,
+  saveFormDraft,
+} from '../../../services/formDraftStorage.js'
 import { XClose } from '../../layoute/TemplateIcons.jsx'
+import DialogConfirmDraft from '../DialogConfirmDraft.jsx'
+import DraftRestoredBanner from '../DraftRestoredBanner.jsx'
 import TabsInformation from '../dialog-frp/tabs-create-frp/TabsInformation.jsx'
 import TabsVendor from '../dialog-frp/tabs-create-frp/TabsVendor.jsx'
 import RpFieldHint from '../dialog-frp/tabs-create-frp/RpFieldHint.jsx'
@@ -51,6 +59,52 @@ const createInitialFormValues = () => ({
   document_type_ids: [],
   notes: '',
 })
+
+function serializeDraftValues(formValues, items) {
+  return JSON.stringify({ formValues, items })
+}
+
+// Draf disimpan per RP agar isian satu RP tidak terbawa ke RP lain.
+function getFrpFromRpDraftKey(rpId) {
+  return `${FORM_DRAFT_KEYS.FRP_FROM_RP_CREATE}:${rpId}`
+}
+
+function normalizeDraftFormValues(values) {
+  return {
+    ...createInitialFormValues(),
+    ...values,
+    document_type_ids: Array.isArray(values?.document_type_ids)
+      ? values.document_type_ids.map(String)
+      : [],
+  }
+}
+
+// Data item RP selalu diambil dari RP terbaru; dari draf hanya FRP Amount-nya.
+function restoreDraftItems(draftItems, rpItems, budgetOptions) {
+  if (!Array.isArray(draftItems)) {
+    return rpItems
+  }
+
+  return draftItems.flatMap((draftItem) => {
+    if (draftItem?.source === 'new') {
+      const isBudgetUnavailable =
+        budgetOptions.length > 0 &&
+        !budgetOptions.some((option) => String(option.value) === String(draftItem.budgetId))
+
+      return [
+        {
+          ...createNewFrpItem(),
+          ...draftItem,
+          budgetId: isBudgetUnavailable ? '' : draftItem.budgetId,
+        },
+      ]
+    }
+
+    const rpItem = rpItems.find((item) => String(item.rpItemId) === String(draftItem?.rpItemId))
+
+    return rpItem ? [{ ...rpItem, frpAmount: draftItem.frpAmount ?? '' }] : []
+  })
+}
 
 const createInitialAttachmentDraft = () => ({
   files: [],
@@ -160,6 +214,20 @@ function mapNameOptions(rows, fallbackName) {
       label: name,
     }
   })
+}
+
+const DEFAULT_FRP_DOCUMENT_TYPE_NAME = 'form request payment'
+
+// Required Documents default: tipe dokumen "Form request payment" langsung tercentang.
+function getDefaultDocumentTypeIds(options) {
+  const defaultOption = options.find(
+    (option) =>
+      String(option.label ?? '')
+        .trim()
+        .toLowerCase() === DEFAULT_FRP_DOCUMENT_TYPE_NAME,
+  )
+
+  return defaultOption ? [String(defaultOption.value)] : []
 }
 
 function getAuthUser(response) {
@@ -339,8 +407,8 @@ async function uploadCreatedFrpAttachment(frpId, attachment, documentTypeId) {
 
 function DialogCreateFrpFromRp({
   isOpen = false,
-  eyebrow = 'Convert RP menjadi FRP',
-  title = 'Create FRP',
+  eyebrow = 'Form request payment',
+  title = 'Convert RP To FRP',
   rp = null,
   onClose,
   onCreated,
@@ -361,7 +429,12 @@ function DialogCreateFrpFromRp({
   const [isOptionsLoading, setIsOptionsLoading] = useState(false)
   const [optionsError, setOptionsError] = useState('')
   const [attachmentDraft, setAttachmentDraft] = useState(createInitialAttachmentDraft)
+  const [isCloseConfirmOpen, setIsCloseConfirmOpen] = useState(false)
+  const [restoredDraft, setRestoredDraft] = useState(null)
   const attachmentFilesRef = useRef([])
+  // Null selama data belum selesai dimuat, sehingga dialog bisa langsung ditutup.
+  const baselineValuesRef = useRef(null)
+  const draftUserIdRef = useRef('')
 
   const revokeAttachmentPreviewUrls = (files = attachmentFilesRef.current) => {
     files.forEach((item) => {
@@ -389,6 +462,9 @@ function DialogCreateFrpFromRp({
     setIsOptionsLoading(false)
     setOptionsError('')
     setAttachmentDraft(createInitialAttachmentDraft())
+    setIsCloseConfirmOpen(false)
+    setRestoredDraft(null)
+    baselineValuesRef.current = null
   }
 
   const handleClose = () => {
@@ -398,6 +474,67 @@ function DialogCreateFrpFromRp({
 
     resetDialogState()
     onClose?.()
+  }
+
+  const hasUnsavedChanges = () =>
+    baselineValuesRef.current !== null &&
+    (serializeDraftValues(formValues, items) !== baselineValuesRef.current ||
+      attachmentDraft.files.length > 0)
+
+  const requestClose = () => {
+    if (isSubmitting) {
+      return
+    }
+
+    if (!hasUnsavedChanges()) {
+      handleClose()
+      return
+    }
+
+    setIsCloseConfirmOpen(true)
+  }
+
+  const handleSaveDraftAndClose = () => {
+    const isSaved = saveFormDraft(getFrpFromRpDraftKey(rp.id), draftUserIdRef.current, {
+      formValues,
+      items,
+    })
+
+    if (!isSaved) {
+      setIsCloseConfirmOpen(false)
+      setSubmitError('Draf gagal disimpan di peramban ini. Silakan coba lagi atau kirim FRP.')
+      return
+    }
+
+    handleClose()
+  }
+
+  const handleDiscardAndClose = () => {
+    if (restoredDraft) {
+      clearFormDraft(getFrpFromRpDraftKey(rp.id), draftUserIdRef.current)
+    }
+
+    handleClose()
+  }
+
+  const handleDiscardRestoredDraft = () => {
+    const initialValues = {
+      ...createInitialFormValues(),
+      document_type_ids: getDefaultDocumentTypeIds(frpDocumentTypeOptions),
+    }
+    const initialItems = mapRpItemsToFormItems(rpDetail?.items)
+
+    clearFormDraft(getFrpFromRpDraftKey(rp.id), draftUserIdRef.current)
+    baselineValuesRef.current = serializeDraftValues(initialValues, initialItems)
+    setFormValues(initialValues)
+    setItems(initialItems)
+    setFieldErrors({})
+    setSubmitError('')
+    setRestoredDraft(null)
+    setAttachmentDraft((currentDraft) => ({
+      ...currentDraft,
+      documentTypeId: initialValues.document_type_ids[0] || '',
+    }))
   }
 
   const updateValue = (fieldName, value) => {
@@ -740,6 +877,10 @@ function DialogCreateFrpFromRp({
         ])
         const authUser = getAuthUser(authResponse)
         const rpDetail = getRpDetailFromResponse(rpDetailResponse)
+        const nextFrpDocumentTypeOptions = mapNameOptions(
+          getRowsFromResponse(frpDocumentTypesResponse),
+          'FRP document',
+        )
 
         setRequesterInfo(getUserRequesterInfo(authUser))
         setVendorOptions(
@@ -752,15 +893,13 @@ function DialogCreateFrpFromRp({
         setPaymentMethodOptions(
           mapCodeNameOptions(getRowsFromResponse(paymentMethodsResponse), 'Payment method'),
         )
-        setFrpDocumentTypeOptions(
-          mapNameOptions(getRowsFromResponse(frpDocumentTypesResponse), 'FRP document'),
-        )
+        setFrpDocumentTypeOptions(nextFrpDocumentTypeOptions)
         setRpDetail(rpDetail)
-        setItems(mapRpItemsToFormItems(rpDetail?.items))
 
         // Budget untuk item tambahan: perusahaan RP + departemen anggaran item RP
         // (sama dengan aturan validasi di backend).
         const budgetDepartmentId = rpDetail?.items?.[0]?.budget_department_id
+        let nextBudgetOptions = []
 
         if (rpDetail?.company_id && budgetDepartmentId) {
           try {
@@ -775,15 +914,33 @@ function DialogCreateFrpFromRp({
               { signal: controller.signal },
             )
 
-            setBudgetOptions(mapBudgetOptions(getRowsFromResponse(budgetsResponse)))
+            nextBudgetOptions = mapBudgetOptions(getRowsFromResponse(budgetsResponse))
           } catch (budgetError) {
             if (budgetError.name === 'AbortError') {
               throw budgetError
             }
-
-            setBudgetOptions([])
           }
         }
+
+        const draftUserId = getFirstValue(authUser, ['id', 'user_id', 'userId'], '')
+        const storedDraft = loadFormDraft(getFrpFromRpDraftKey(rp.id), draftUserId)
+        const rpItems = mapRpItemsToFormItems(rpDetail?.items)
+        const nextFormValues = storedDraft
+          ? normalizeDraftFormValues(storedDraft.values.formValues)
+          : {
+              ...createInitialFormValues(),
+              document_type_ids: getDefaultDocumentTypeIds(nextFrpDocumentTypeOptions),
+            }
+        const nextItems = storedDraft
+          ? restoreDraftItems(storedDraft.values.items, rpItems, nextBudgetOptions)
+          : rpItems
+
+        draftUserIdRef.current = draftUserId
+        baselineValuesRef.current = serializeDraftValues(nextFormValues, nextItems)
+        setBudgetOptions(nextBudgetOptions)
+        setFormValues(nextFormValues)
+        setItems(nextItems)
+        setRestoredDraft(storedDraft ? { savedAt: storedDraft.savedAt } : null)
       } catch (error) {
         if (error.name === 'AbortError') {
           return
@@ -927,6 +1084,11 @@ function DialogCreateFrpFromRp({
         ),
       })
 
+      if (restoredDraft) {
+        clearFormDraft(getFrpFromRpDraftKey(rp.id), draftUserIdRef.current)
+        setRestoredDraft(null)
+      }
+
       if (attachmentDraft.files.length > 0) {
         const createdFrpId = getCreatedFrpId(response)
 
@@ -1027,224 +1189,247 @@ function DialogCreateFrpFromRp({
   )
 
   return (
-    <Drawer
-      anchor="right"
-      open={isOpen}
-      onClose={handleClose}
-      slotProps={{
-        paper: {
-          sx: {
-            width: { xs: '100%', sm: 640, md: 960, lg: 1180 },
-            maxWidth: '100%',
+    <>
+      <Drawer
+        anchor="right"
+        open={isOpen}
+        onClose={requestClose}
+        slotProps={{
+          paper: {
+            sx: {
+              width: { xs: '100%', sm: 640, md: 960, lg: 1180 },
+              maxWidth: '100%',
+            },
           },
-        },
-      }}
-    >
-      <Box
-        component="form"
-        onSubmit={handleSubmit}
-        sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}
+        }}
       >
-        <Stack
-          direction="row"
-          sx={{
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 2,
-            px: 3,
-            py: 2,
-            bgcolor: '#344968',
-            color: '#fff',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.16)',
-          }}
+        <Box
+          component="form"
+          onSubmit={handleSubmit}
+          sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}
         >
-          <Box sx={{ minWidth: 0 }}>
-            <Typography
-              variant="overline"
+          <Stack
+            direction="row"
+            sx={{
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 2,
+              px: 3,
+              py: 2,
+              bgcolor: '#344968',
+              color: '#fff',
+              borderBottom: '1px solid rgba(255, 255, 255, 0.16)',
+            }}
+          >
+            <Box sx={{ minWidth: 0 }}>
+              <Typography
+                variant="overline"
+                sx={{
+                  display: 'block',
+                  lineHeight: 1.6,
+                  letterSpacing: 0.5,
+                  color: 'rgba(255, 255, 255, 0.72)',
+                }}
+              >
+                {eyebrow}
+              </Typography>
+              <Typography
+                variant="h6"
+                id="dialog-create-frp-from-rp-title"
+                sx={{ fontWeight: 700, lineHeight: 1.3, color: '#fff' }}
+              >
+                {title} - {rpLabel}
+              </Typography>
+            </Box>
+
+            <IconButton
+              aria-label="Tutup dialog"
+              onClick={requestClose}
+              disabled={isSubmitting}
               sx={{
-                display: 'block',
-                lineHeight: 1.6,
-                letterSpacing: 0.5,
-                color: 'rgba(255, 255, 255, 0.72)',
+                flexShrink: 0,
+                width: 36,
+                height: 36,
+                borderRadius: '5px',
+                color: '#fff',
+                '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.08)' },
+                '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.4)' },
               }}
             >
-              {eyebrow}
-            </Typography>
-            <Typography
-              variant="h6"
-              id="dialog-create-frp-from-rp-title"
-              sx={{ fontWeight: 700, lineHeight: 1.3, color: '#fff' }}
-            >
-              {title} dari {rpLabel}
-            </Typography>
-          </Box>
+              <XClose size={20} />
+            </IconButton>
+          </Stack>
 
-          <IconButton
-            aria-label="Tutup dialog"
-            onClick={handleClose}
-            disabled={isSubmitting}
-            sx={{
-              flexShrink: 0,
-              width: 36,
-              height: 36,
-              borderRadius: '5px',
-              color: '#fff',
-              '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.08)' },
-              '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.4)' },
-            }}
-          >
-            <XClose size={20} />
-          </IconButton>
-        </Stack>
+          <Box sx={{ flex: 1, overflowY: 'auto', px: 3, py: 3 }}>
+            {restoredDraft ? (
+              <DraftRestoredBanner
+                savedAt={restoredDraft.savedAt}
+                disabled={isFormDisabled}
+                onDiscard={handleDiscardRestoredDraft}
+              />
+            ) : null}
 
-        <Box sx={{ flex: 1, overflowY: 'auto', px: 3, py: 3 }}>
-          <RpReferencePreview
-            rpDetail={rpDetail}
-            isLoading={isOptionsLoading}
-            disabled={isFormDisabled}
-            onCopyAll={copyAllRpFields}
-          />
-
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 3 }}>
-            <Typography
-              variant="overline"
-              sx={{ color: 'text.secondary', fontWeight: 700, letterSpacing: 0.8, lineHeight: 1 }}
-            >
-              Form FRP
-            </Typography>
-            <Box sx={{ flex: 1, height: '1px', bgcolor: 'divider' }} />
-          </Box>
-
-          <TabsInformation
-            requesterInfo={requesterInfo}
-            isOptionsLoading={isOptionsLoading}
-            isFormDisabled={isFormDisabled}
-            formValues={formValues}
-            fieldErrors={fieldErrors}
-            externalDocumentTypeOptions={externalDocumentTypeOptions}
-            frpDocumentTypeDropdownOptions={frpDocumentTypeDropdownOptions}
-            attachmentDocumentTypeOptions={attachmentDocumentTypeOptions}
-            attachmentDraft={attachmentDraft}
-            updateValue={updateValue}
-            updateDocumentTypeIds={updateDocumentTypeIds}
-            updateAttachmentDocumentType={updateAttachmentDocumentType}
-            updateAttachmentFile={updateAttachmentFile}
-            removeAttachmentDraft={removeAttachmentDraft}
-            previewAttachmentDraft={previewAttachmentDraft}
-            rpHints={rpHints}
-          />
-
-          <TabsVendor
-            formValues={formValues}
-            fieldErrors={fieldErrors}
-            isOptionsLoading={isOptionsLoading}
-            isFormDisabled={isFormDisabled}
-            vendorOptions={vendorOptions}
-            filteredVendorBankOptions={filteredVendorBankOptions}
-            paymentMethodOptions={paymentMethodOptions}
-            updateValue={updateValue}
-            handleVendorBankChange={handleVendorBankChange}
-            onCreateVendor={createVendorOption}
-            rpHints={rpHints}
-          />
-
-          <FrpItemsFromRpSection
-            items={items}
-            removedRpItems={removedRpItems}
-            budgetOptions={budgetOptions}
-            fieldErrors={fieldErrors}
-            isFormDisabled={isFormDisabled}
-            isOptionsLoading={isOptionsLoading}
-            updateItem={updateItem}
-            removeItem={removeItem}
-            restoreRpItem={restoreRpItem}
-            addNewItem={addNewItem}
-            copyItemAmount={copyItemAmount}
-            copyAllItemAmounts={copyAllItemAmounts}
-          />
-
-          <Box component="section" sx={{ mb: 2 }}>
-            <MuiTextField
-              fullWidth
-              label="Notes"
-              multiline
-              minRows={4}
-              placeholder={`Create FRP from RP ${rpLabel}`}
-              value={formValues.notes}
+            <RpReferencePreview
+              rpDetail={rpDetail}
+              isLoading={isOptionsLoading}
               disabled={isFormDisabled}
-              error={Boolean(fieldErrors.notes)}
-              helperText={fieldErrors.notes}
-              onChange={(event) => updateValue('notes', event.target.value)}
+              onCopyAll={copyAllRpFields}
             />
-            <RpFieldHint hint={rpHints.notes} disabled={isFormDisabled} />
+
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 3 }}>
+              <Typography
+                variant="overline"
+                sx={{ color: 'text.secondary', fontWeight: 700, letterSpacing: 0.8, lineHeight: 1 }}
+              >
+                Form FRP
+              </Typography>
+              <Box sx={{ flex: 1, height: '1px', bgcolor: 'divider' }} />
+            </Box>
+
+            <TabsInformation
+              requesterInfo={requesterInfo}
+              isOptionsLoading={isOptionsLoading}
+              isFormDisabled={isFormDisabled}
+              formValues={formValues}
+              fieldErrors={fieldErrors}
+              externalDocumentTypeOptions={externalDocumentTypeOptions}
+              frpDocumentTypeDropdownOptions={frpDocumentTypeDropdownOptions}
+              attachmentDocumentTypeOptions={attachmentDocumentTypeOptions}
+              attachmentDraft={attachmentDraft}
+              updateValue={updateValue}
+              updateDocumentTypeIds={updateDocumentTypeIds}
+              updateAttachmentDocumentType={updateAttachmentDocumentType}
+              updateAttachmentFile={updateAttachmentFile}
+              removeAttachmentDraft={removeAttachmentDraft}
+              previewAttachmentDraft={previewAttachmentDraft}
+              rpHints={rpHints}
+            />
+
+            <TabsVendor
+              formValues={formValues}
+              fieldErrors={fieldErrors}
+              isOptionsLoading={isOptionsLoading}
+              isFormDisabled={isFormDisabled}
+              vendorOptions={vendorOptions}
+              filteredVendorBankOptions={filteredVendorBankOptions}
+              paymentMethodOptions={paymentMethodOptions}
+              updateValue={updateValue}
+              handleVendorBankChange={handleVendorBankChange}
+              onCreateVendor={createVendorOption}
+              rpHints={rpHints}
+            />
+
+            <FrpItemsFromRpSection
+              items={items}
+              removedRpItems={removedRpItems}
+              budgetOptions={budgetOptions}
+              fieldErrors={fieldErrors}
+              isFormDisabled={isFormDisabled}
+              isOptionsLoading={isOptionsLoading}
+              updateItem={updateItem}
+              removeItem={removeItem}
+              restoreRpItem={restoreRpItem}
+              addNewItem={addNewItem}
+              copyItemAmount={copyItemAmount}
+              copyAllItemAmounts={copyAllItemAmounts}
+            />
+
+            <Box component="section" sx={{ mb: 2 }}>
+              <MuiTextField
+                fullWidth
+                label="Notes"
+                multiline
+                minRows={4}
+                placeholder={`Create FRP from RP ${rpLabel}`}
+                value={formValues.notes}
+                disabled={isFormDisabled}
+                error={Boolean(fieldErrors.notes)}
+                helperText={fieldErrors.notes}
+                onChange={(event) => updateValue('notes', event.target.value)}
+              />
+              <RpFieldHint hint={rpHints.notes} disabled={isFormDisabled} />
+            </Box>
+
+            {optionsError ? (
+              <Alert severity="error" sx={{ mb: 2 }}>
+                {optionsError}
+              </Alert>
+            ) : null}
+            {submitError ? <Alert severity="error">{submitError}</Alert> : null}
           </Box>
 
-          {optionsError ? (
-            <Alert severity="error" sx={{ mb: 2 }}>
-              {optionsError}
-            </Alert>
-          ) : null}
-          {submitError ? <Alert severity="error">{submitError}</Alert> : null}
-        </Box>
-
-        <Stack
-          direction="row"
-          spacing={2}
-          sx={{
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            px: 3,
-            py: 2,
-          }}
-        >
-          <Box>
-            <Typography variant="caption" color="text.secondary" display="block">
-              Total FRP Amount (IDR)
-            </Typography>
-            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-              {formatRupiah(totalFrpAmount)}
-            </Typography>
-          </Box>
-
-          <Button
-            type="submit"
-            variant="contained"
-            startIcon={<AddRoundedIcon />}
-            disabled={isFormDisabled}
+          <Stack
+            direction="row"
+            spacing={2}
             sx={{
-              height: 44,
-              minWidth: 118,
-              px: 2.25,
-              borderRadius: '8px',
-              textTransform: 'none',
-              fontSize: '0.875rem',
-              fontWeight: 600,
-              whiteSpace: 'nowrap',
-              bgcolor: 'var(--accent-teal, #2a9d8f)',
-              boxShadow: '0 10px 22px rgba(42, 157, 143, 0.26)',
-              transition: 'transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease',
-              '&:hover': {
-                bgcolor: 'var(--accent-teal-dark, #21867a)',
-                boxShadow: '0 14px 28px rgba(42, 157, 143, 0.32)',
-                transform: 'translateY(-1px)',
-              },
-              '&:active': {
-                transform: 'translateY(0)',
-              },
-              '&:focus-visible': {
-                boxShadow:
-                  '0 0 0 4px rgba(42, 157, 143, 0.18), 0 14px 28px rgba(42, 157, 143, 0.32)',
-              },
-              '&.Mui-disabled': {
-                boxShadow: 'none',
-              },
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              px: 3,
+              py: 2,
             }}
           >
-            {isSubmitting ? 'Creating...' : isOptionsLoading ? 'Loading...' : 'Create FRP'}
-          </Button>
-        </Stack>
-      </Box>
-    </Drawer>
+            <Box>
+              <Typography variant="caption" color="text.secondary" display="block">
+                Total FRP Amount (IDR)
+              </Typography>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                {formatRupiah(totalFrpAmount)}
+              </Typography>
+            </Box>
+
+            <Button
+              type="submit"
+              variant="contained"
+              startIcon={<AddRoundedIcon />}
+              disabled={isFormDisabled}
+              sx={{
+                height: 44,
+                minWidth: 118,
+                px: 2.25,
+                borderRadius: '8px',
+                textTransform: 'none',
+                fontSize: '0.875rem',
+                fontWeight: 600,
+                whiteSpace: 'nowrap',
+                bgcolor: 'var(--accent-teal, #2a9d8f)',
+                boxShadow: '0 10px 22px rgba(42, 157, 143, 0.26)',
+                transition: 'transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease',
+                '&:hover': {
+                  bgcolor: 'var(--accent-teal-dark, #21867a)',
+                  boxShadow: '0 14px 28px rgba(42, 157, 143, 0.32)',
+                  transform: 'translateY(-1px)',
+                },
+                '&:active': {
+                  transform: 'translateY(0)',
+                },
+                '&:focus-visible': {
+                  boxShadow:
+                    '0 0 0 4px rgba(42, 157, 143, 0.18), 0 14px 28px rgba(42, 157, 143, 0.32)',
+                },
+                '&.Mui-disabled': {
+                  boxShadow: 'none',
+                },
+              }}
+            >
+              {isSubmitting ? 'Creating...' : isOptionsLoading ? 'Loading...' : 'Create FRP'}
+            </Button>
+          </Stack>
+        </Box>
+      </Drawer>
+
+      <DialogConfirmDraft
+        open={isCloseConfirmOpen}
+        message="FRP ini belum dikirim. Draf akan dimuat kembali saat Anda membuka RP ini lagi."
+        note={
+          attachmentDraft.files.length > 0
+            ? `${attachmentDraft.files.length} file lampiran tidak ikut tersimpan di draf dan perlu diunggah ulang.`
+            : ''
+        }
+        onSaveDraft={handleSaveDraftAndClose}
+        onDiscard={handleDiscardAndClose}
+        onCancel={() => setIsCloseConfirmOpen(false)}
+      />
+    </>
   )
 }
 

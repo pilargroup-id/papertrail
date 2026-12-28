@@ -4,9 +4,8 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 
 import Header from '../components/layoute/Header.jsx'
 import { pageDetails } from '../dummy/pageDetails.js'
-import createMobileFrpHeaderTabs, {
-  FRP_MOBILE_STATUS_ALL,
-} from '../mobile/mobile-button/frp/MobileTabsFrp.jsx'
+import createMobileFrpHeaderTabs from '../mobile/mobile-button/frp/MobileTabsFrp.jsx'
+import { FRP_MOBILE_STATUS_ALL } from '../mobile/mobile-button/frp/mobileTabsFrpConfig.js'
 import createMobileRpHeaderTabs from '../mobile/mobile-button/rp/MobileTabsRp.jsx'
 import { RP_MOBILE_DEFAULT_STATUS } from '../mobile/mobile-button/rp/mobileTabsRpConfig.js'
 import BottomNavMobile from '../mobile/layoutes-mobile/BottomNavMobile.jsx'
@@ -103,11 +102,15 @@ function AppLayout({
 
   const isMyTicketsPage = resolvedActivePath === '/MyTickets'
   const normalizedActivePath = resolvedActivePath.toLowerCase()
-  const isFrpPage = normalizedActivePath === '/frp'
+  const isFrpHistoryPage = normalizedActivePath === '/history/frp'
   const isRpHistoryPage = normalizedActivePath === '/history/rp'
   const isRpPage = normalizedActivePath === '/rp' || isRpHistoryPage
-  const isFrpTableCardPage = isFrpPage || isRpPage || normalizedActivePath === '/rp-to-frp'
-  const mobileHeaderTabs = isFrpPage
+  const isFrpTableCardPage =
+    normalizedActivePath === '/frp' ||
+    isFrpHistoryPage ||
+    isRpPage ||
+    normalizedActivePath === '/rp-to-frp'
+  const mobileHeaderTabs = isFrpHistoryPage
     ? createMobileFrpHeaderTabs({
         activeStatus: mobileFrpStatusFilter,
         onStatusChange: setMobileFrpStatusFilter,
@@ -199,10 +202,10 @@ function AppLayout({
   }, [])
 
   useEffect(() => {
-    if (!isFrpPage) {
+    if (!isFrpHistoryPage) {
       setMobileFrpStatusFilter(FRP_MOBILE_STATUS_ALL)
     }
-  }, [isFrpPage])
+  }, [isFrpHistoryPage])
 
   if (isRedirectingToLogin) {
     return null

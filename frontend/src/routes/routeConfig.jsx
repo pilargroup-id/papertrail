@@ -48,11 +48,12 @@ export default function RouteConfig() {
         <Route path="forms" element={<FormsPage />} />
         <Route path="Forms" element={<FormsPage />} />
 
-        <Route path="frp" element={<FrpPage />} />
+        <Route path="frp" element={<FrpPage key="frp-active" />} />
         <Route path="rp" element={<RpPage />} />
         <Route path="Rp" element={<RpPage />} />
         <Route path="Create" element={<RpPage />} />
         <Route path="rp-to-frp" element={<ConvertFrpFromRp />} />
+        <Route path="History/Frp" element={<FrpPage key="frp-history" view="history" />} />
         <Route path="History/Rp" element={<RpPage view="history" />} />
 
         {/* master pages */}

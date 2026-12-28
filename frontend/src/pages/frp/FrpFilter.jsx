@@ -2,8 +2,6 @@ import Box from '@mui/material/Box'
 import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 
-import { frpMobileStatusTabs } from '../../mobile/mobile-button/frp/MobileTabsFrp.jsx'
-
 const fieldSx = {
   '& .MuiOutlinedInput-root': { borderRadius: '8px', fontSize: '0.875rem' },
   '& .MuiInputLabel-root': { fontSize: '0.875rem' },
@@ -11,6 +9,7 @@ const fieldSx = {
 
 function FrpFilter({
   filters,
+  statusOptions = [],
   requestByOptions,
   vendorOptions,
   onFilterChange,
@@ -26,21 +25,23 @@ function FrpFilter({
         gap: 2,
       }}
     >
-      <TextField
-        select
-        size="small"
-        label="Status"
-        value={filters.status}
-        onChange={(event) => onFilterChange('status', event.target.value)}
-        slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-        sx={fieldSx}
-      >
-        {frpMobileStatusTabs.map((tab) => (
-          <MenuItem key={tab.id} value={tab.id}>
-            {tab.label}
-          </MenuItem>
-        ))}
-      </TextField>
+      {statusOptions.length > 0 ? (
+        <TextField
+          select
+          size="small"
+          label="Status"
+          value={filters.status}
+          onChange={(event) => onFilterChange('status', event.target.value)}
+          slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+          sx={fieldSx}
+        >
+          {statusOptions.map((tab) => (
+            <MenuItem key={tab.id} value={tab.id}>
+              {tab.label}
+            </MenuItem>
+          ))}
+        </TextField>
+      ) : null}
 
       <TextField
         select

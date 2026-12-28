@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import api from '../../services/api.js';
 import DataTableFrp from '../../components/table/frp/DataTableFrp.jsx';
+import DataTableHistoryFrp from '../../components/table/frp/DataTableHistoryFRP.jsx';
 import {
   canCurrentUserApproveFrp,
   canCurrentUserEditFrp,
@@ -31,7 +32,13 @@ import {
 } from './print-frp.js'
 
 // Mobile
-import { FRP_MOBILE_STATUS_ALL } from '../../mobile/mobile-button/frp/MobileTabsFrp.jsx'
+import {
+  FRP_MOBILE_STATUS_ALL,
+  FRP_VIEW_ACTIVE,
+  FRP_VIEW_HISTORY,
+  FRP_VIEW_STATUSES,
+  frpMobileStatusTabs,
+} from '../../mobile/mobile-button/frp/mobileTabsFrpConfig.js'
 import MobileScreenDetailFrp from '../../mobile/screen/screen-frp/MobileScreenDetailFrp.jsx'
 import MobileScreenCreateFrp from '../../mobile/screen/screen-frp/screen-create-frp/MobileScreenCreateFrp.jsx'
 import MobileScreenEditFrp from '../../mobile/screen/screen-frp/screen-edit-frp/MobileScreenEditFrp.jsx'
@@ -192,6 +199,9 @@ function FrpPage(props) {
     FRP_MOBILE_STATUS_ALL
   const isAuthLoading = props.isAuthLoading ?? outletContext.isAuthLoading ?? false
   const shouldLoadFrp = !isAuthLoading && Boolean(currentUser)
+  const view = props.view === FRP_VIEW_HISTORY ? FRP_VIEW_HISTORY : FRP_VIEW_ACTIVE
+  const isHistoryView = view === FRP_VIEW_HISTORY
+  const FrpTable = isHistoryView ? DataTableHistoryFrp : DataTableFrp
   const activePageTitle = activePage?.title
   const pageTitle = activePageTitle && !['Page1', 'Page 1'].includes(activePageTitle) ? activePageTitle : 'FRP'
   const pageEyebrow = activePage?.eyebrow ?? 'Document Transaction'
@@ -251,25 +261,31 @@ function FrpPage(props) {
       setErrorMessage('')
 
       try {
-        const response = await api.frp.list(
-          {
-            page: 1,
-            limit: 100,
-            search: searchQuery,
-          },
-          {
-            signal: controller.signal,
-          },
+        // Difilter per status di server agar batas 100 baris tidak habis oleh status halaman lain.
+        const responses = await Promise.all(
+          FRP_VIEW_STATUSES[view].map((status) =>
+            api.frp.list(
+              {
+                page: 1,
+                limit: 100,
+                search: searchQuery,
+                status,
+              },
+              {
+                signal: controller.signal,
+              },
+            ),
+          ),
         )
 
-        setBudgetType(getRowsFromResponse(response))
+        setBudgetType(responses.flatMap(getRowsFromResponse))
       } catch (error) {
         if (error.name === 'AbortError') {
           return
         }
 
         setBudgetType([])
-        setErrorMessage(error.message || 'Gagal memuat data RP checker rules.')
+        setErrorMessage(error.message || 'Gagal memuat data FRP.')
       } finally {
         if (!controller.signal.aborted) {
           setIsLoading(false)
@@ -280,7 +296,7 @@ function FrpPage(props) {
     loadVendors()
 
     return () => controller.abort()
-  }, [shouldLoadFrp, searchQuery, reloadToken])
+  }, [shouldLoadFrp, searchQuery, reloadToken, view])
 
   const handlePrintFrp = async (frp) => {
     const frpId = frp?.id
@@ -601,8 +617,13 @@ function FrpPage(props) {
       ? 'Profil auth tidak tersedia.'
       : ''
   const emptyMessage = authGateMessage || (isLoading
-    ? 'Memuat data RP checker rules...'
-    : errorMessage || (searchQuery ? 'Data tidak ditemukan. Coba pakai kata kunci lain.' : 'Belum ada data.'))
+    ? 'Memuat data FRP...'
+    : errorMessage ||
+      (searchQuery
+        ? 'Data tidak ditemukan. Coba pakai kata kunci lain.'
+        : isHistoryView
+          ? 'Belum ada riwayat FRP.'
+          : 'Belum ada data.'))
   const requestByFilterOptions = useMemo(
     () => getFilterOptions(frp, ['requested_by_name', 'request_by_name', 'request_by', 'created_by_name', 'created_by']),
     [frp],
@@ -618,6 +639,8 @@ function FrpPage(props) {
       frpFilters.status !== FRP_MOBILE_STATUS_ALL,
   )
   const visibleFrp = frp.filter((frpItem) => {
+    // Baris yang baru di-approve/di-reject/di-revert langsung berpindah halaman tanpa muat ulang.
+    const matchesView = FRP_VIEW_STATUSES[view].includes(getFrpStatusValue(frpItem))
     const matchesMobileStatus =
       mobileFrpStatusFilter === FRP_MOBILE_STATUS_ALL ||
       getFrpStatusValue(frpItem) === mobileFrpStatusFilter
@@ -625,7 +648,12 @@ function FrpPage(props) {
       frpFilters.status === FRP_MOBILE_STATUS_ALL ||
       getFrpStatusValue(frpItem) === frpFilters.status
 
-    return matchesMobileStatus && matchesDesktopStatus && matchesFrpFilters(frpItem, frpFilters)
+    return (
+      matchesView &&
+      matchesMobileStatus &&
+      matchesDesktopStatus &&
+      matchesFrpFilters(frpItem, frpFilters)
+    )
   })
   const filteredEmptyMessage =
     !authGateMessage &&
@@ -669,6 +697,7 @@ function FrpPage(props) {
           >
             <FrpFilter
               filters={frpFilters}
+              statusOptions={isHistoryView ? frpMobileStatusTabs : []}
               requestByOptions={requestByFilterOptions}
               vendorOptions={vendorFilterOptions}
               onFilterChange={updateFrpFilter}
@@ -678,25 +707,29 @@ function FrpPage(props) {
             rows={shouldLoadFrp ? visibleFrp : []}
             columns={frpExportColumns}
             sheetName="FRP"
-            fileName="frp-export"
+            fileName={isHistoryView ? 'frp-history-export' : 'frp-export'}
           />
-          <ButtonCreateFrp
-            dialogProps={{
-              onCreated: handleFrpCreated,
-            }}
-          >
-            Create
-          </ButtonCreateFrp>
+          {!isHistoryView ? (
+            <ButtonCreateFrp
+              dialogProps={{
+                onCreated: handleFrpCreated,
+              }}
+            >
+              Create
+            </ButtonCreateFrp>
+          ) : null}
 
         </div>
       </div>
 
       {!selectedMobileDetailsFrp && !selectedMobileEditFrp && !isMobileCreateScreenOpen ? (
         <SearchFrp searchProps={searchProps}>
-          <MobileButtonCreate
-            label="Create"
-            onClick={openMobileCreatePage}
-          />
+          {!isHistoryView ? (
+            <MobileButtonCreate
+              label="Create"
+              onClick={openMobileCreatePage}
+            />
+          ) : null}
         </SearchFrp>
       ) : null}
 
@@ -724,7 +757,7 @@ function FrpPage(props) {
             : '',
         ].filter(Boolean).join(' ')}
       >
-        <DataTableFrp
+        <FrpTable
           rows={shouldLoadFrp ? visibleFrp : []}
           tableLabel={`${pageTitle} table`}
           emptyMessage={filteredEmptyMessage}
@@ -745,7 +778,7 @@ function FrpPage(props) {
             onMoreInfo: openMobileDetailsPage,
             actions: (_row, _index, defaultActions = []) =>
               defaultActions.map((action) =>
-                action.key === 'edit'
+                action.key === 'edit' && !isHistoryView
                   ? {
                       ...action,
                       hidden: false,

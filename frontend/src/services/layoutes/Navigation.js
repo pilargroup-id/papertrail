@@ -72,6 +72,7 @@ export const implementedNavigationPaths = [
   '/rp',
   '/Rp',
   '/rp-to-frp',
+  '/History/Frp',
   '/History/Rp',
 
   // VENDOR MANAGEMENT
@@ -126,7 +127,7 @@ export const primaryNavigationItems = [
   },
   {
     id: 'rp-to-frp',
-    label: 'Convert FRP from RP',
+    label: 'Convert RP To FRP',
     href: '/rp-to-frp',
     icon: SwitchHorizontal01,
     allowedRoles: ['General Procurement'],
