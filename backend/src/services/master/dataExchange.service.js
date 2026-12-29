@@ -7,6 +7,7 @@ const BudgetImportPermission = require('./budgetImportPermission.service');
 const BudgetCode = require('./budgetCode.service');
 const CompanyAccess = require('./vendorCompany.service');
 const VendorImport = require('./vendorImport.service');
+const BudgetAllocation = require('../budget/budgetAllocation.service');
 const {randomUUID}=require('crypto');
 
 // Fixed allowlist. Never interpolate client-selected table or column identifiers.
@@ -92,7 +93,7 @@ async function schemaInfo(conn,schema) {
   return {fields:filtered,required};
 }
 async function prepareRows(conn,sheets,infos,budgetRefs,mode) {
- const errors=[],prepared=[],seenBudgetCodes=new Map();
+ const errors=[],prepared=[],budgetGroups=new Map();
  for(const sheet of sheets) {
   const info=infos.get(sheet.name);
   for(const entry of sheet.entries) {
@@ -105,20 +106,21 @@ async function prepareRows(conn,sheets,infos,budgetRefs,mode) {
     if(old && mode!=='UPSERT') {
      // Existing budget is never written in this mode (skipped or rejected as duplicate), so its values are not validated.
      const code=String(data.budget_code).trim().toUpperCase();
-     if(seenBudgetCodes.has(code))errors.push(`${prefix}: duplicate budget_code at row ${seenBudgetCodes.get(code)}`);
-     seenBudgetCodes.set(code,entry.excel_row);
-     prepared.push({name:sheet.name,table:sheet.schema.table,row:entry.excel_row,data:{budget_code:code}});
+     if(!prepared.some(p=>p.name===sheet.name&&p.data.budget_code===code))prepared.push({name:sheet.name,table:sheet.schema.table,row:entry.excel_row,data:{budget_code:code}});
      continue;
     }
-    errors.push(...BudgetImport.prepareRow(data,budgetRefs,seenBudgetCodes,prefix,entry.excel_row,old));
-    if(!old && data.budget_amount!==undefined){data.budget_reserved='0.00';data.budget_used='0.00';data.budget_remaining=data.budget_amount;}
-    for(const key of Object.keys(data))if(!info.fields.includes(key)&&!['budget_reserved','budget_used','budget_remaining'].includes(key))delete data[key];
+    errors.push(...BudgetImport.prepareRow(data,budgetRefs,prefix,old));
+    for(const key of Object.keys(data))if(!info.fields.includes(key))delete data[key];
     if(old) {
       // Partial UPDATE; do not require columns that already exist in DB.
       const reserved=asCents(old.budget_reserved),used=asCents(old.budget_used);
-      if(data.budget_amount!==undefined&&asCents(data.budget_amount)<reserved+used)errors.push(`${prefix}: budget_amount must be >= reserved + used`);
       if(reserved+used>0 && ['company_id','department_id','class_department_id'].some(k=>data[k]!==undefined&&String(data[k])!==String(old[k])))errors.push(`${prefix}: cannot change scope while budget has RESERVED or USED`);
     }
+    // Rows sharing a budget_code are months of one budget; they are merged after the whole sheet is read.
+    const groupKey=data.budget_code||`row ${entry.excel_row}`;
+    if(!budgetGroups.has(groupKey))budgetGroups.set(groupKey,{sheet,old,rows:[]});
+    budgetGroups.get(groupKey).rows.push({row:entry.excel_row,prefix,data});
+    continue;
    } else {
     if (sheet.name === 'VendorCompanies') {
       if (!data.company_id || !data.vendor_id) errors.push(`${prefix}: vendor_id dan company_id wajib diisi`);
@@ -129,6 +131,17 @@ async function prepareRows(conn,sheets,infos,budgetRefs,mode) {
    }
    prepared.push({name:sheet.name,table:sheet.schema.table,row:entry.excel_row,data,companyIds});
   }
+ }
+ const rowsValid=!errors.length;
+ for(const {sheet,old,rows} of budgetGroups.values()) {
+  const {data,allocations,errors:mergeErrors}=BudgetImport.mergeRows(rows,old);
+  errors.push(...mergeErrors);
+  if(!old){data.budget_reserved='0.00';data.budget_used='0.00';data.budget_remaining=data.budget_amount;}
+  else if(rowsValid&&!mergeErrors.length) {
+   const total=allocations?(await BudgetAllocation.planAllocations(conn,old,allocations)).total:data.budget_amount!==undefined?asCents(data.budget_amount):null;
+   if(total!==null&&total<asCents(old.budget_reserved)+asCents(old.budget_used))errors.push(`${rows[0].prefix}: budget_amount must be >= reserved + used`);
+  }
+  prepared.push({name:sheet.name,table:sheet.schema.table,row:rows[0].row,data,allocations,isUpdate:Boolean(old)});
  }
  return {prepared,errors};
 }
@@ -184,7 +197,8 @@ async function preflight(file,group,mode,req,sheetName=null) {
         else if(existing)errors.push(`${sheet.name} row ${e.row}: data dengan ${(e.data.id!==undefined&&e.data.id!==null&&e.data.id!=='')?'id':sheet.schema.key.join(' + ')} yang sama sudah ada.`);
         else insert++;
       }
-      report.push({sheet:sheet.name,total:sheet.entries.length,insert,update,skip});
+      // merged: extra rows that are another month of a budget already counted above.
+      report.push({sheet:sheet.name,total:sheet.entries.length,insert,update,skip,merged:sheet.entries.length-insert-update-skip});
     }
     return {sheets,prepared,errors,report};
   }finally{conn.release();}
@@ -227,18 +241,29 @@ async function buildWorkbook(group,req,template=false,sheetName=null) {
 async function validate(file,group,mode,req,sheetName=null){const info=await preflight(file,group,mode,req,sheetName);return {valid:info.errors.length===0,mode,group,report:info.report,errors:info.errors.slice(0,100)};}
 function comparable(a){if(a instanceof Date)return a.toISOString().slice(0,19);if(a===null||a===undefined)return null;return String(a);}
 function changesFor(old,data){const changes={};for(const [key,value] of Object.entries(data))if(!['id','budget_reserved','budget_used','budget_remaining'].includes(key)&&comparable(old[key])!==comparable(value))changes[key]={from:old[key]??null,to:value};return changes;}
-async function amountChangeLedger(conn,budget,amountCents,batchId,req,row) {
+async function amountChangeLedger(conn,budget,amountCents,batchId,req,row,period=budget) {
  const before=asCents(budget.budget_amount),remaining=asCents(budget.budget_remaining),delta=amountCents-before;
  if(!delta)return;
  if(amountCents<asCents(budget.budget_used)+asCents(budget.budget_reserved))fail(`Budget ${budget.budget_code}: new amount below USED + RESERVED`);
  const txId=randomUUID();
  await conn.query(`INSERT INTO budget_management_transactions(id,transaction_type,source_budget_id,destination_budget_id,amount,reason,period_year,period_month,created_by_user_id,created_by_user_name)
- VALUES(?,'ADJUSTMENT',?,NULL,?,?,?,?,?,?)`,[txId,budget.id,money(Math.abs(delta)),`MASTER_IMPORT batch ${batchId} row ${row}`,budget.period_year??null,budget.period_month??null,req.user.id,req.user.name||null]);
+ VALUES(?,'ADJUSTMENT',?,NULL,?,?,?,?,?,?)`,[txId,budget.id,money(Math.abs(delta)),`MASTER_IMPORT batch ${batchId} row ${row}`,period.period_year??null,period.period_month??null,req.user.id,req.user.name||null]);
  await conn.query(`INSERT INTO budget_management_transaction_lines(transaction_id,budget_id,movement_type,amount,budget_amount_before,budget_amount_after,budget_remaining_before,budget_remaining_after) VALUES(?,?,?,?,?,?,?,?)`,
  [txId,budget.id,delta>0?'INCREASE':'DECREASE',money(Math.abs(delta)),money(before),money(amountCents),money(remaining),money(remaining+delta)]);
  await conn.query(`INSERT INTO budget_usage_logs(budget_id,source_module,source_header_id,transaction_type,amount,balance_before,balance_after,notes,created_by_user_id,created_by_user_name)
  VALUES(?,'ADJUSTMENT',?,'ADJUST',?,?,?,?,?,?)`,[budget.id,txId,money(delta),money(remaining),money(remaining+delta),`IMPORT budget ${budget.budget_code}; batch ${batchId}; row ${row}`,req.user.id,req.user.name||null]);
 }
+// One ledger entry per month, so every month keeps its own amount while the budget total accumulates.
+async function allocationLedger(conn,budget,changes,batchId,req) {
+ const running={...budget};
+ for(const change of changes) {
+  const next=asCents(running.budget_amount)+change.delta;
+  await amountChangeLedger(conn,running,next,batchId,req,change.row,change);
+  running.budget_remaining=money(asCents(running.budget_remaining)+change.delta);
+  running.budget_amount=money(next);
+ }
+}
+function periodSummary(allocations){return allocations?allocations.map(a=>({period_year:a.period_year,period_month:a.period_month,budget_amount:money(a.cents)})):undefined;}
 async function importWorkbook(file,group,mode,req,sheetName=null) {
  const info=await preflight(file,group,mode,req,sheetName);
  if(info.errors.length)fail(`Import validation failed: ${info.errors.slice(0,5).join('; ')}`);
@@ -283,6 +308,9 @@ async function importWorkbook(file,group,mode,req,sheetName=null) {
    if(existing && mode==='SKIP_DUPLICATES'){skipped++;continue;}
    if(existing && mode==='INSERT_ONLY')fail(`${entry.name} row ${entry.row}: already exists`);
    if(entry.name==='Budgets') {
+    if(Boolean(existing)!==Boolean(entry.isUpdate))fail(`Budgets row ${entry.row}: data budget berubah sejak validasi. Validasi ulang file.`,409);
+    const plan=existing&&entry.allocations?await BudgetAllocation.planAllocations(conn,existing,entry.allocations):null;
+    if(plan)data.budget_amount=money(plan.total);
     // Recheck committed amount AFTER acquiring row lock (preflight could have become stale).
     if(existing) {
      if(data.budget_amount!==undefined&&asCents(data.budget_amount)<asCents(existing.budget_used)+asCents(existing.budget_reserved))fail(`Budget ${existing.budget_code} below reserved + used`);
@@ -295,18 +323,23 @@ async function importWorkbook(file,group,mode,req,sheetName=null) {
      const changes=changesFor(existing,data);
      if(data.budget_amount!==undefined) {
       const delta=asCents(data.budget_amount)-asCents(existing.budget_amount);
-      if(delta!==0){data.budget_remaining=money(asCents(existing.budget_remaining)+delta);await amountChangeLedger(conn,existing,asCents(data.budget_amount),batchId,req,entry.row);}
+      if(delta!==0)data.budget_remaining=money(asCents(existing.budget_remaining)+delta);
+      if(plan)await allocationLedger(conn,existing,plan.changes,batchId,req);
+      else if(delta!==0)await amountChangeLedger(conn,existing,asCents(data.budget_amount),batchId,req,entry.row);
      }
      const cols=Object.keys(data).filter(k=>k!=='id'&&k!=='budget_code');
-     if(!Object.keys(changes).length){skipped++;continue;}
+     if(!Object.keys(changes).length&&!plan?.changes.length){skipped++;continue;}
      if(cols.length)await conn.query(`UPDATE master_budgets SET ${cols.map(c=>`\`${c}\`=?`).join(', ')},updated_at=NOW() WHERE id=?`,[...cols.map(c=>data[c]),existing.id]);
-     await ActivityLogService.createActivityLog(conn,{req,module:'MASTER',entityType:'master_budgets',entityId:existing.id,action:'IMPORT_UPDATE',description:`Import update budget ${existing.budget_code}`,oldValues:Object.fromEntries(Object.entries(changes).map(([k,v])=>[k,v.from])),newValues:Object.fromEntries(Object.entries(changes).map(([k,v])=>[k,v.to])),metadata:{batch_id:batchId,file_name:file.originalname,sheet:entry.name,excel_row:entry.row,changed_fields:Object.keys(changes)}});
+     await ActivityLogService.createActivityLog(conn,{req,module:'MASTER',entityType:'master_budgets',entityId:existing.id,action:'IMPORT_UPDATE',description:`Import update budget ${existing.budget_code}`,oldValues:Object.fromEntries(Object.entries(changes).map(([k,v])=>[k,v.from])),newValues:Object.fromEntries(Object.entries(changes).map(([k,v])=>[k,v.to])),metadata:{batch_id:batchId,file_name:file.originalname,sheet:entry.name,excel_row:entry.row,changed_fields:Object.keys(changes),periods:periodSummary(entry.allocations)}});
     } else {
      const code=BudgetCode.validateCode(data.budget_code,data.department_code_snapshot,data.company_code_snapshot,data.period_year);
      await BudgetCode.registerExisting(conn,data.department_id,data.department_code_snapshot,data.period_year,code);
      const cols=Object.keys(data),values=Object.values(data);
      const [inserted]=await conn.query(`INSERT INTO master_budgets (${cols.map(c=>`\`${c}\``).join(',')}) VALUES (${cols.map(()=>'?').join(',')})`,values);
-     await ActivityLogService.createActivityLog(conn,{req,module:'MASTER',entityType:'master_budgets',entityId:inserted.insertId,action:'IMPORT_CREATE',description:`Import create budget ${data.budget_code}`,newValues:data,metadata:{batch_id:batchId,file_name:file.originalname,sheet:entry.name,excel_row:entry.row}});
+     await ActivityLogService.createActivityLog(conn,{req,module:'MASTER',entityType:'master_budgets',entityId:inserted.insertId,action:'IMPORT_CREATE',description:`Import create budget ${data.budget_code}`,newValues:data,metadata:{batch_id:batchId,file_name:file.originalname,sheet:entry.name,excel_row:entry.row,periods:periodSummary(entry.allocations)}});
+     // The earliest month is the opening amount; later months are recorded as increases in their own period.
+     const [opening,...laterMonths]=entry.allocations;
+     await allocationLedger(conn,{...data,id:inserted.insertId,budget_amount:money(opening.cents),budget_remaining:money(opening.cents)},laterMonths.map(a=>({...a,delta:a.cents})),batchId,req);
     }
    } else {
     const columns=Object.keys(data),values=Object.values(data);if(!columns.length){skipped++;continue;}

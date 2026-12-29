@@ -635,6 +635,21 @@ function getPrimaryItem(items) {
   return items.find((item) => Number(item?.is_primary) === 1) || items[0]
 }
 
+// Backend membatasi 100 baris per halaman, jadi semua halaman dimuat agar tidak ada opsi hilang.
+async function loadAllActiveRows(resource, params, signal) {
+  const rows = []
+  let totalPages = 1
+
+  for (let page = 1; page <= totalPages; page += 1) {
+    const response = await resource.list({ ...params, is_active: 1, page, limit: 100 }, { signal })
+
+    rows.push(...getRowsFromResponse(response))
+    totalPages = Number(response?.meta?.totalPages) || 1
+  }
+
+  return rows
+}
+
 function getUserRequesterInfo(user = {}) {
   const primaryCompany = getPrimaryItem(user.companies)
   const primaryDepartment = getPrimaryItem(user.departments)
@@ -1144,38 +1159,27 @@ function DialogCreateFrp({
       setOptionsError('')
 
       try {
+        const authPromise = api.auth.me({ signal: controller.signal })
+        // Vendor dan rekeningnya hanya yang terdaftar di company dokumen (company terpilih).
+        const loadCompanyRows = async (resource) => {
+          const { company_id: companyId } = getUserRequesterInfo(getAuthUser(await authPromise))
+
+          return companyId
+            ? loadAllActiveRows(resource, { company_id: companyId }, controller.signal)
+            : []
+        }
         const [
           authResponse,
-          vendorsResponse,
-          vendorBanksResponse,
+          vendorRows,
+          vendorBankRows,
           externalDocumentTypesResponse,
           paymentMethodsResponse,
           frpDocumentTypesResponse,
           departmentCompanyMap,
         ] = await Promise.all([
-          api.auth.me({
-            signal: controller.signal,
-          }),
-          api.vendors.list(
-            {
-              page: 1,
-              limit: 100,
-              is_active: 1,
-            },
-            {
-              signal: controller.signal,
-            },
-          ),
-          api.vendorBankAccounts.list(
-            {
-              page: 1,
-              limit: 200,
-              is_active: 1,
-            },
-            {
-              signal: controller.signal,
-            },
-          ),
+          authPromise,
+          loadCompanyRows(api.vendors),
+          loadCompanyRows(api.vendorBankAccounts),
           api.externalDocumentTypes.list(
             {
               page: 1,
@@ -1261,8 +1265,13 @@ function DialogCreateFrp({
           nextBudgetScopeError = error.message || 'Gagal memuat pilihan divisi dan budget.'
         }
 
-        let nextVendorOptions = mapVendorOptions(getRowsFromResponse(vendorsResponse))
-        let nextVendorBankOptions = mapVendorBankOptions(getRowsFromResponse(vendorBanksResponse))
+        const nextVendorOptions = mapVendorOptions(vendorRows)
+        let nextVendorBankOptions = mapVendorBankOptions(vendorBankRows)
+        // Vendor dari draft/duplikat/company sebelumnya dikosongkan jika tidak ada di company ini.
+        const isPrefilledVendorKept = hasOptionValue(
+          nextVendorOptions,
+          prefilledFormValues?.vendor_id,
+        )
         let nextExternalDocumentTypeOptions = stringifyOptionValues(
           mapCodeNameOptions(getRowsFromResponse(externalDocumentTypesResponse), 'External document'),
         )
@@ -1283,35 +1292,27 @@ function DialogCreateFrp({
           ) === selectedTargetOption.value
 
         if (duplicateFormValues) {
-          nextVendorOptions = ensureOption(
-            nextVendorOptions,
-            duplicateFormValues.vendor_id,
-            [
-              getFirstValue(duplicateFrom, ['vendor_code_snapshot', 'vendor_code'], ''),
-              getFirstValue(duplicateFrom, ['vendor_name_snapshot', 'vendor_name'], ''),
-            ]
-              .filter(Boolean)
-              .join(' - '),
-          )
-          nextVendorBankOptions = ensureOption(
-            nextVendorBankOptions,
-            duplicateFormValues.vendor_bank_account_id,
-            [
-              duplicateFormValues.destination_bank_name,
-              duplicateFormValues.destination_bank_account,
-              duplicateFormValues.destination_bank_account_name,
-            ]
-              .filter(Boolean)
-              .join(' - '),
-            {
-              vendorId: duplicateFormValues.vendor_id,
-              meta: {
-                bankName: duplicateFormValues.destination_bank_name,
-                accountNumber: duplicateFormValues.destination_bank_account,
-                accountName: duplicateFormValues.destination_bank_account_name,
+          if (isPrefilledVendorKept) {
+            nextVendorBankOptions = ensureOption(
+              nextVendorBankOptions,
+              duplicateFormValues.vendor_bank_account_id,
+              [
+                duplicateFormValues.destination_bank_name,
+                duplicateFormValues.destination_bank_account,
+                duplicateFormValues.destination_bank_account_name,
+              ]
+                .filter(Boolean)
+                .join(' - '),
+              {
+                vendorId: duplicateFormValues.vendor_id,
+                meta: {
+                  bankName: duplicateFormValues.destination_bank_name,
+                  accountNumber: duplicateFormValues.destination_bank_account,
+                  accountName: duplicateFormValues.destination_bank_account_name,
+                },
               },
-            },
-          )
+            )
+          }
           nextExternalDocumentTypeOptions = ensureOption(
             nextExternalDocumentTypeOptions,
             duplicateFormValues.external_document_type_id,
@@ -1350,6 +1351,16 @@ function DialogCreateFrp({
           ? {
               ...prefilledFormValues,
               ...targetFormValues,
+              // Rekening tujuan milik vendor lama tidak boleh terbawa ke vendor lain.
+              ...(isPrefilledVendorKept
+                ? {}
+                : {
+                    vendor_id: '',
+                    vendor_bank_account_id: '',
+                    destination_bank_name: '',
+                    destination_bank_account: '',
+                    destination_bank_account_name: '',
+                  }),
               // Kosongkan budget item yang tidak termasuk scope target terpilih.
               items: prefilledFormValues.items.map((item) =>
                 item.budget_id && hasOptionValue(nextBudgetOptions, item.budget_id)
@@ -1387,6 +1398,12 @@ function DialogCreateFrp({
         }
 
         setFormValues(nextFormValues)
+        setFieldErrors((currentErrors) => ({
+          ...currentErrors,
+          vendor_id: isPrefilledVendorKept
+            ? ''
+            : 'Vendor sebelumnya tidak tersedia di company ini. Pilih vendor lain.',
+        }))
 
         // Lampiran yang sudah dipilih tetap dipertahankan saat context diganti.
         if (prefilledFormValues && !isOrganizationReload) {

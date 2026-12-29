@@ -10,7 +10,9 @@ function DialogImportBudgets({ onClose, onImported }) {
       templateHint={
         <>
           Isi sheet <strong>Budgets</strong> pakai ID dari sheet <strong>Referensi</strong>. Nama
-          company/department terisi otomatis. Budget code tidak bisa diubah lewat import.
+          company/department terisi otomatis. Untuk beberapa bulan, ulangi budget_code yang sama dengan{' '}
+          <strong>period_month</strong> berbeda; totalnya dijumlahkan. Budget code tidak bisa
+          diubah lewat import.
         </>
       }
       fileHint={

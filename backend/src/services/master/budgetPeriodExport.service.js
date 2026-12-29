@@ -1,6 +1,7 @@
 const ExcelJS = require('exceljs');
 const { db } = require('../../config/database.config');
 const ActivityLogService = require('../activity/activityLog.service');
+const { getAllocationsByBudget } = require('../budget/budgetAllocation.service');
 
 const MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -153,7 +154,30 @@ async function loadBudgets(scope, departmentId) {
     values
   );
 
-  return rows;
+  // Export satu bulan tetap memakai periode utama budget; selain itu nominal dibagi per bulan.
+  const allocations = scope.month ? null : await getAllocationsByBudget(rows);
+
+  return rows.map((budget) => ({
+    ...budget,
+    monthly_amounts: allocations
+      ? [...allocations.get(Number(budget.id))].map(([key, cents]) => ({
+          year: Math.floor(key / 100),
+          month: key % 100,
+          amount: cents / 100,
+        }))
+      : [{ year: Number(budget.period_year), month: Number(budget.period_month), amount: toNumber(budget.budget_amount) }],
+  }));
+}
+
+/** Nominal budget Januari–Desember untuk satu tahun. */
+function monthsOfYear(budget, year) {
+  const months = Array(12).fill(0);
+
+  for (const item of budget.monthly_amounts) {
+    if (item.year === year && item.month >= 1 && item.month <= 12) months[item.month - 1] += item.amount;
+  }
+
+  return months;
 }
 
 async function loadMovements(scope, departmentId) {
@@ -230,7 +254,10 @@ function buildRecap(scope, budgets, movements) {
     if (!budget.period_year || !budget.period_month) continue;
     const item = ensure(budget.period_year, budget.period_month);
     item.budget_count += 1;
-    item.budget_amount += toNumber(budget.budget_amount);
+    for (const { year, month, amount } of budget.monthly_amounts) {
+      // Export per tahun hanya menampilkan tahun yang dipilih.
+      if (!scope.year || scope.year === year) ensure(year, month).budget_amount += amount;
+    }
     item.budget_reserved += toNumber(budget.budget_reserved);
     item.budget_used += toNumber(budget.budget_used);
     item.budget_remaining += toNumber(budget.budget_remaining);
@@ -316,7 +343,7 @@ const RECAP_METRICS = [
 
 /**
  * Rekap per tahun dengan kolom Januari–Desember:
- * - satu baris per kode budget (nominal budget di kolom bulan periodenya)
+ * - satu baris per kode budget (nominal budget di kolom bulan masing-masing)
  * - diikuti baris ringkasan (jumlah budget, total budget/reserved/terpakai/sisa, jumlah mutasi)
  */
 function buildRecapMatrix(recap, budgets) {
@@ -331,8 +358,7 @@ function buildRecapMatrix(recap, budgets) {
           String(a.budget_code ?? '').localeCompare(String(b.budget_code ?? ''), 'id')
       )
       .map((budget) => {
-        const months = Array(12).fill(0);
-        months[Number(budget.period_month) - 1] = toNumber(budget.budget_amount);
+        const months = monthsOfYear(budget, year);
 
         return {
           year,
@@ -398,7 +424,7 @@ function normalizeKey(value) {
 /**
  * Matriks budget per tahun: satu baris per keterangan budget
  * (nama + tipe + company + departemen), kolom Januari–Desember berisi
- * nominal budget pada bulan tersebut.
+ * nominal budget pada bulan tersebut (termasuk adjustment berperiode).
  */
 function buildYearMatrix(budgets, year) {
   const groups = new Map();
@@ -434,7 +460,9 @@ function buildYearMatrix(budgets, year) {
       group.codes.push(budget.budget_code);
     }
 
-    group.months[month - 1] += toNumber(budget.budget_amount);
+    monthsOfYear(budget, year).forEach((amount, index) => {
+      group.months[index] += amount;
+    });
     group.budget_used += toNumber(budget.budget_used);
     group.budget_remaining += toNumber(budget.budget_remaining);
   }

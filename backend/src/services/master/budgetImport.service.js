@@ -2,6 +2,7 @@
 // Menyamakan hasil import dengan form Create Budget: snapshot company/department/class
 // diisi otomatis dari direktori PilarGroup, dan setiap baris divalidasi per kolom.
 const { fetchDirectoryResource } = require('../directory.service');
+const { toCents, periodKey } = require('../budget/budgetAllocation.service');
 
 // Kolom yang diisi user di template import. id, snapshot, dan saldo diisi sistem.
 const TEMPLATE_FIELDS = [
@@ -24,9 +25,9 @@ const FIELD_GUIDE = [
   ['class_department_id', 'Ya', 'ID class department, lihat sheet Referensi.', '5'],
   ['budget_type_id', 'Ya', 'ID budget type yang aktif, lihat sheet Referensi.', '1'],
   ['project_name', 'Ya', 'Nama project/budget, maks. 255 karakter.', 'Campaign Q1'],
-  ['budget_amount', 'Ya', 'Nominal budget, angka tanpa titik ribuan, tidak negatif.', '150000000'],
+  ['budget_amount', 'Ya', 'Nominal budget untuk bulan di period_month, angka tanpa titik ribuan, tidak negatif.', '150000000'],
   ['period_year', 'Ya', 'Tahun periode, 2000-2100.', '2026'],
-  ['period_month', 'Ya', 'Bulan periode, 1-12.', '1'],
+  ['period_month', 'Ya', 'Bulan periode, 1-12. Untuk beberapa bulan, ulangi budget_code yang sama di baris lain dengan bulan berbeda.', '1'],
   ['is_active', 'Tidak', '1 = aktif, 0 = nonaktif. Kosong = 1.', '1'],
 ];
 
@@ -108,17 +109,14 @@ function toInteger(value) {
  * Validasi dan lengkapi satu baris Budgets. Mengubah `data` di tempat
  * (normalisasi + snapshot) dan mengembalikan daftar pesan error.
  */
-function prepareRow(data, refs, seenCodes, prefix, rowNumber, existing = null) {
+function prepareRow(data, refs, prefix, existing = null) {
   const errors=[];const push=m=>errors.push(`${prefix}: ${m}`);
   if(data.id!==undefined)push('id cannot be used for budget import');
   delete data.id;
   const code=String(data.budget_code||'').trim().toUpperCase();
   if(!code)push('budget_code is required');
   else if(code.length>50)push('budget_code exceeds 50 chars');
-  else {
-    if(seenCodes.has(code))push(`duplicate budget_code at row ${seenCodes.get(code)}`);
-    seenCodes.set(code,rowNumber);data.budget_code=code;
-  }
+  else data.budget_code=code;
   if(existing && Number(existing.budget_reserved)+Number(existing.budget_used)>0) {
     for(const key of ['department_id','company_id','class_department_id']) {
       if(data[key]!==undefined && String(data[key])!==String(existing[key]))push(`${key} cannot change while budget is RESERVED or USED`);
@@ -155,6 +153,66 @@ function prepareRow(data, refs, seenCodes, prefix, rowNumber, existing = null) {
   return errors;
 }
 
+const PER_PERIOD_FIELDS = new Set(['budget_code', 'budget_amount', 'period_year', 'period_month']);
+
+/**
+ * Gabungkan baris dengan budget_code sama menjadi satu budget. Setiap baris mengisi nominal
+ * satu bulan; total budget = jumlah semua bulan. `allocations` null berarti baris tidak
+ * menyebut nominal per bulan (update sebagian kolom, atau set total tanpa period_month).
+ */
+function mergeRows(rows, existing = null) {
+  const errors = [];
+  const [first] = rows;
+  const isPerPeriod = (data) => data.budget_amount !== undefined && data.period_month !== undefined;
+
+  if (existing && rows.length === 1 && !isPerPeriod(first.data)) {
+    return { data: first.data, allocations: null, errors };
+  }
+
+  const data = {};
+  const sourceRows = {};
+  const seenPeriods = new Map();
+  const allocations = [];
+
+  for (const { row, prefix, data: rowData } of rows) {
+    for (const [key, value] of Object.entries(rowData)) {
+      if (key !== 'budget_code' && PER_PERIOD_FIELDS.has(key)) continue;
+      if (data[key] === undefined) {
+        data[key] = value;
+        sourceRows[key] = row;
+      } else if (String(data[key]) !== String(value) && !key.endsWith('_snapshot')) {
+        errors.push(`${prefix}: ${key} harus sama dengan row ${sourceRows[key]} karena budget_code sama`);
+      }
+    }
+
+    if (!isPerPeriod(rowData)) {
+      // Untuk budget baru, kolom kosong sudah dilaporkan oleh prepareRow.
+      if (existing) errors.push(`${prefix}: budget_amount dan period_month wajib diisi jika budget_code lebih dari satu baris`);
+      continue;
+    }
+
+    const year = Number(rowData.period_year ?? existing?.period_year);
+    const month = Number(rowData.period_month);
+    const key = periodKey(year, month);
+    if (seenPeriods.has(key)) errors.push(`${prefix}: duplicate budget_code dan periode ${month}/${year} at row ${seenPeriods.get(key)}`);
+    else seenPeriods.set(key, row);
+    allocations.push({ row, period_year: year, period_month: month, cents: toCents(rowData.budget_amount) });
+  }
+
+  allocations.sort((a, b) => periodKey(a.period_year, a.period_month) - periodKey(b.period_year, b.period_month));
+
+  // Periode utama budget baru = bulan paling awal. Budget lama tidak berpindah periode.
+  if (allocations.length && !(existing?.period_year && existing?.period_month)) {
+    data.period_year = allocations[0].period_year;
+    data.period_month = allocations[0].period_month;
+  }
+  if (!existing) {
+    data.budget_amount = (allocations.reduce((sum, item) => sum + item.cents, 0) / 100).toFixed(2);
+  }
+
+  return { data, allocations, errors };
+}
+
 function styleHeader(sheet) {
   sheet.getRow(1).font = { bold: true };
   sheet.views = [{ state: 'frozen', ySplit: 1 }];
@@ -174,8 +232,11 @@ function addGuideSheets(wb, refs) {
   [
     'Isi data mulai baris ke-2 pada sheet Budgets. Jangan ubah nama kolom di baris pertama.',
     'Untuk UPDATE, cukup budget_code dan kolom yang ingin diubah.',
-    'Saldo reserved/used dibuat 0 dan remaining = budget_amount.',
-    'UPSERT existing menggunakan budget_code; budget_amount boleh diubah jika >= reserved + used.',
+    'Satu budget untuk beberapa bulan: ulangi budget_code di baris berikutnya dengan period_month berbeda. Total budget = jumlah semua bulan.',
+    'budget_amount + period_month mengatur nominal bulan itu saja; bulan lain tidak berubah. Import ulang file yang sama tidak menambah nominal.',
+    'budget_amount tanpa period_month (update) mengatur total budget; selisihnya masuk ke periode utama.',
+    'Saldo reserved/used dibuat 0 dan remaining = total budget.',
+    'UPSERT existing menggunakan budget_code; budget_amount boleh diubah jika total budget >= reserved + used.',
     'Sheet Petunjuk dan Referensi diabaikan saat import.',
   ].forEach((note) => guide.addRow([note]).font = { italic: true });
 
@@ -206,4 +267,4 @@ function addGuideSheets(wb, refs) {
   }
 }
 
-module.exports = { TEMPLATE_FIELDS, loadReferences, prepareRow, addGuideSheets };
+module.exports = { TEMPLATE_FIELDS, loadReferences, prepareRow, mergeRows, addGuideSheets };

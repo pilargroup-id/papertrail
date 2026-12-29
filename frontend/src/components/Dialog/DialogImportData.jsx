@@ -120,6 +120,7 @@ function SectionLabel({ children }) {
 function ValidationReport({ report, errors, validMessage, updateNoun }) {
   const hiddenErrorCount = Math.max(0, errors.length - MAX_VISIBLE_ERRORS)
   const updateCount = report.reduce((total, item) => total + (Number(item.update) || 0), 0)
+  const mergedCount = report.reduce((total, item) => total + (Number(item.merged) || 0), 0)
 
   return (
     <Stack spacing={1.5}>
@@ -184,6 +185,12 @@ function ValidationReport({ report, errors, validMessage, updateNoun }) {
           <Alert severity="success">
             {validMessage}
           </Alert>
+          {mergedCount > 0 && (
+            <Alert severity="info">
+              {mergedCount} baris adalah periode bulan lain dari {updateNoun} yang sama. Nominalnya masuk ke bulan
+              masing-masing dan dijumlahkan ke total {updateNoun}.
+            </Alert>
+          )}
           {updateCount > 0 && (
             <Alert severity="warning">
               {updateCount} {updateNoun} sudah terdaftar dan akan diperbarui sesuai isi file. Baris tanpa perubahan
