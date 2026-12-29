@@ -191,7 +191,9 @@ async function preflight(file,group,mode,req,sheetName=null) {
 }
 function groups(){return Object.entries(GROUPS).map(([code,sheets])=>({code,sheets:sheets.map(name=>({name,columns:SHEETS[name].fields}))}));}
 async function buildWorkbook(group,req,template=false,sheetName=null) {
-  const names=choose(group,sheetName);await authorize(req.user,names,'export');
+  const names=choose(group,sheetName);
+  // Export data Budgets terbuka untuk semua user yang login; template dan sheet lain tetap butuh izin view.
+  await authorize(req.user,template?names:names.filter(name=>name!=='Budgets'),'export');
   const wb=new ExcelJS.Workbook();const conn=await db.getConnection();
   try {
     for(const name of names){
