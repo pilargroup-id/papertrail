@@ -12,7 +12,7 @@ router.get(
 router.get('/target-options', BudgetController.targetOptions);
 router.get('/eligible', BudgetController.eligible);
 
-router.get('/export-period',requireModulePermission('MASTER_BUDGET','view'),BudgetController.exportPeriod);
+router.get('/export-period',BudgetController.exportPeriod);
 router.get('/transactions',requireModulePermission('MASTER_BUDGET','view'),BudgetController.transactions);
 router.get('/:id/transactions',requireModulePermission('MASTER_BUDGET','view'),BudgetController.budgetTransactions);
 router.get('/:id/usage-periods',requireModulePermission('MASTER_BUDGET','view'),BudgetController.usagePeriods);

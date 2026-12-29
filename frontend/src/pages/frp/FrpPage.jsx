@@ -14,8 +14,6 @@ import FrpFilter from './FrpFilter.jsx'
 import Switch from '../../components/forms/Switch.jsx';
 import ButtonCreateFrp from '../../components/button/button-frp/ButtonCreateFrp.jsx'
 import ButtonFilterFrp from '../../components/button/button-frp/ButtonFilterFrp.jsx'
-import ButtonExportRows from '../../components/button/ButtonExportRows.jsx'
-import { buildFrpExportRows, frpExportColumns } from '../../components/table/frp/frp-export-columns.js'
 
 // Dialog Frp
 import DialogEditFrp from '../../components/Dialog/dialog-frp/DialogEditFrp.jsx'
@@ -706,12 +704,6 @@ function FrpPage(props) {
               onFilterChange={updateFrpFilter}
             />
           </ButtonFilterFrp>
-          <ButtonExportRows
-            rows={shouldLoadFrp ? buildFrpExportRows(visibleFrp) : []}
-            columns={frpExportColumns}
-            sheetName="FRP"
-            fileName={isHistoryView ? 'frp-history-export' : 'frp-export'}
-          />
           {!isHistoryView ? (
             <ButtonCreateFrp
               dialogProps={{
