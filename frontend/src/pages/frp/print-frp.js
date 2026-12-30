@@ -1,4 +1,4 @@
-import pnmPrintLogo from '../../images/print/pnm-print.svg'
+import { getCompanyPrintLogo } from '../print-company-logo.js'
 
 const HTML_ESCAPE_MAP = {
   '&': '&amp;',
@@ -108,14 +108,6 @@ function formatStatusLabel(value) {
     .split('_')
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(' ')
-}
-
-function getLogoUrl() {
-  try {
-    return new URL(pnmPrintLogo, window.location.origin).toString()
-  } catch {
-    return pnmPrintLogo
-  }
 }
 
 export function getFrpDetailFromResponse(response) {
@@ -361,7 +353,7 @@ const PRINT_STYLES = `
     padding: 6px 12px 5px;
     border-bottom: 1px solid #cfd4da;
   }
-  .frp-print__logo { height: 24px; width: auto; object-fit: contain; flex: 0 0 auto; }
+  .frp-print__logo { width: auto; object-fit: contain; flex: 0 0 auto; }
   .frp-print__heading {
     display: flex;
     flex-direction: column;
@@ -543,6 +535,7 @@ const PRINT_STYLES = `
 
 function buildPrintHtml({ frpDetail, items, documentTypes }) {
   const itemList = Array.isArray(items) ? items : []
+  const logo = getCompanyPrintLogo(frpDetail)
   const frpNumber = getFirstValue(frpDetail, ['frp_number', 'frpNumber', 'id'])
   const statusLabel = formatStatusLabel(getFirstValue(frpDetail, ['status'], ''))
   const description = getFirstValue(frpDetail, ['description'], '')
@@ -611,7 +604,7 @@ function buildPrintHtml({ frpDetail, items, documentTypes }) {
     <div class="frp-print">
       <header class="frp-print__header">
         <div class="frp-print__brand">
-          <img class="frp-print__logo" src="${escapeHtml(getLogoUrl())}" alt="Logo" />
+          <img class="frp-print__logo" src="${escapeHtml(logo.url)}" style="height:${logo.height}px;" alt="Logo" />
           <div class="frp-print__heading">
             <div class="frp-print__heading-name">Financial Request Payment (FRP)</div>
             <div class="frp-print__heading-meta">No. ${safe(frpNumber)} &bull; ${safe(statusLabel)}</div>

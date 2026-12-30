@@ -1,4 +1,4 @@
-import pnmPrintLogo from '../../images/print/pnm-print.svg'
+import { getCompanyPrintLogo } from '../print-company-logo.js'
 import {
   formatDateTime,
   formatDateValue,
@@ -32,14 +32,6 @@ function safeMultiline(value) {
 
 function joinParts(parts) {
   return parts.filter((part) => !isBlankValue(part) && part !== '-').join(' - ')
-}
-
-function getLogoUrl() {
-  try {
-    return new URL(pnmPrintLogo, window.location.origin).toString()
-  } catch {
-    return pnmPrintLogo
-  }
 }
 
 function buildInfoRowHtml(label, value) {
@@ -193,7 +185,7 @@ const PRINT_STYLES = `
     gap: 6px;
     padding: 6px 12px 5px;
   }
-  .rp-print__logo { height: 24px; width: auto; object-fit: contain; flex: 0 0 auto; }
+  .rp-print__logo { width: auto; object-fit: contain; flex: 0 0 auto; }
   .rp-print__heading { display: flex; flex-direction: column; line-height: 1.25; text-align: right; }
   .rp-print__heading-name {
     font-size: 9px;
@@ -297,6 +289,7 @@ const PRINT_STYLES = `
 
 function buildPrintHtml({ rpDetail, items }) {
   const itemList = Array.isArray(items) ? items : []
+  const logo = getCompanyPrintLogo(rpDetail)
   const rpNumber = getFirstValue(rpDetail, ['rp_number', 'rpNumber', 'id'])
   const statusLabel = formatStatusLabel(getFirstValue(rpDetail, ['status'], ''))
   const description = getFirstValue(rpDetail, ['description'], '')
@@ -316,7 +309,7 @@ function buildPrintHtml({ rpDetail, items }) {
     <div class="rp-print">
       <header class="rp-print__header">
         <div class="rp-print__brand">
-          <img class="rp-print__logo" src="${escapeHtml(getLogoUrl())}" alt="Logo" />
+          <img class="rp-print__logo" src="${escapeHtml(logo.url)}" style="height:${logo.height}px;" alt="Logo" />
           <div class="rp-print__heading">
             <div class="rp-print__heading-name">Request Payment (RP)</div>
             <div class="rp-print__heading-meta">No. ${safe(rpNumber)} &bull; ${safe(statusLabel)}</div>
